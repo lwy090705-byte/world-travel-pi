@@ -8,6 +8,7 @@ import { LangSheet, PiSheet, PlaceSheet, PrepSheet, StatusSheet } from "./sheets
 import { LANG_META, isLang, makeT, type Lang } from "@/lib/i18n";
 import { ORIGINS } from "@/lib/links";
 import { getDest } from "@/lib/data/destinations";
+import type { Place } from "@/lib/place";
 import type { PrepItemKey } from "@/lib/types";
 
 const LS = {
@@ -40,7 +41,8 @@ export default function TravelApp() {
   const [hydrated, setHydrated] = useState(false);
   const [view, setView] = useState<"tabs" | "route">("tabs");
   const [routeMode, setRouteMode] = useState<RouteMode>("transit");
-  const [customPlace, setCustomPlace] = useState<string | null>(null);
+  const [customPlace, setCustomPlace] = useState<Place | null>(null);
+  const [destDraft, setDestDraft] = useState<string | null>(null);
   const [piKrw, setPiKrw] = useState(FALLBACK_PI_KRW);
   const [piLive, setPiLive] = useState(false);
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -120,17 +122,44 @@ export default function TravelApp() {
   const openRoute = useCallback((id?: string, mode?: RouteMode) => {
     if (id) setDestId(id);
     setCustomPlace(null);
+    setDestDraft(null);
     setRouteMode(mode ?? "transit");
     setView("route");
     scroller.current?.scrollTo({ top: 0 });
   }, []);
 
   const openCustomRoute = useCallback((label: string) => {
-    setCustomPlace(label);
+    setCustomPlace({ id: `text:${label}`, name: label, src: "text" });
+    setDestDraft(null);
     setRouteMode("transit");
     setView("route");
     scroller.current?.scrollTo({ top: 0 });
   }, []);
+
+  const openPlace = useCallback((p: Place) => {
+    setCustomPlace(p);
+    setDestDraft(null);
+    setRouteMode("transit");
+    setView("route");
+    scroller.current?.scrollTo({ top: 0 });
+  }, []);
+
+  /** 검색어를 서버 지오코딩으로 좌표까지 붙여 연다 (실패하면 링크용 텍스트만) */
+  const openPlaceQuery = useCallback(
+    (raw: string) => {
+      const q = raw.trim();
+      if (!q) return;
+      setDestDraft(null);
+      fetch(`/api/places/search?q=${encodeURIComponent(q)}&lang=${lang}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { items?: Place[] } | null) => {
+          const hit = d?.items?.[0];
+          openPlace(hit ?? { id: `text:${q}`, name: q, src: "text" });
+        })
+        .catch(() => openPlace({ id: `text:${q}`, name: q, src: "text" }));
+    },
+    [lang, openPlace]
+  );
 
   const ctx: AppCtx = {
     lang,
@@ -138,6 +167,8 @@ export default function TravelApp() {
     dest,
     origin,
     geoNote: geoOk ? t("home.geoOk") : t("home.geoDenied"),
+    destDraft,
+    setDestDraft,
     piKrw,
     piLive,
     setTab: changeTab,
@@ -154,6 +185,8 @@ export default function TravelApp() {
     },
     openRoute,
     openCustomRoute,
+    openPlace,
+    openPlaceQuery,
   };
 
   const title = t("hero.title");

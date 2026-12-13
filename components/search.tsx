@@ -3,15 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "./Icons";
 import { Flag } from "./ui";
-import { DESTINATIONS } from "@/lib/data/destinations";
+import { DESTINATIONS, exactDest as exactDestOf, matchDests } from "@/lib/data/destinations";
+import { DICTS, LANGS, type Key } from "@/lib/i18n";
 import { ORIGINS } from "@/lib/links";
 import { fmtWon, pickBi } from "@/lib/format";
+import type { Place } from "@/lib/place";
 import type { AppCtx, OriginPoint } from "./context";
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "");
 
 export default function SearchCard({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, origin, dest, setOrigin, setDestId, openCustomRoute, openSheet } = ctx;
+  const { t, lang, origin, dest, setOrigin, setDestId, openRoute, openCustomRoute, openSheet, setDestDraft, openPlace, openPlaceQuery } = ctx;
+  const [hits, setHits] = useState<Place[]>([]);
+  const [loading, setLoading] = useState(false);
   const originText = origin.q ?? pickBi(lang, origin.label);
   const destText = dest.name[lang] || dest.name.en;
 
@@ -26,8 +30,11 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
     if (open !== "from") setFrom(originText);
   }, [originText, open]);
   useEffect(() => {
-    if (open !== "to") setTo(destText);
-  }, [destText, open]);
+    /* 여행지가 바뀌었을 때만 입력값을 맞춘다 (타이프 중인 글자는 유지) */
+    setTo(destText);
+    setDestDraft(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destText]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,16 +55,71 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
     return all.filter((o) => norm(o.label.ko).includes(q) || norm(o.label.en).includes(q) || norm(o.id).includes(q));
   }, [from]);
 
-  const destMatches = useMemo(() => {
+  /* 국가 이름(12개국어)으로 검색하면 그 나라의 프리셋 도시도 함께 보여준다 */
+  const countryDests = useMemo(() => {
     const q = norm(to);
-    if (!q) return DESTINATIONS.slice(0, 6);
-    return DESTINATIONS.filter((d) =>
-      [d.name.ko, d.name.en, d.name.ja, d.name.zh, d.name.es, d.name.fr, d.name.de, d.name.pt, d.name.vi, d.name.th, d.name.id, d.name.ru, d.id]
-        .some((n) => norm(n).includes(q))
-    ).slice(0, 7);
+    if (!q) return [] as typeof DESTINATIONS;
+    const ccs = new Set<string>();
+    for (const l of LANGS) {
+      const dict = DICTS[l];
+      for (const d of DESTINATIONS) {
+        const nm = dict[`country.${d.country}` as Key];
+        if (nm && norm(nm).includes(q)) ccs.add(d.country);
+      }
+    }
+    return DESTINATIONS.filter((d) => ccs.has(d.country));
   }, [to]);
 
-  const exactDest = destMatches.some((d) => norm(d.name[lang] || d.name.en) === norm(to) || norm(d.name.ko) === norm(to) || norm(d.name.en) === norm(to));
+  const destMatches = useMemo(() => {
+    if (!to.trim()) return DESTINATIONS.slice(0, 6);
+    const seen = new Set<string>();
+    const out: typeof DESTINATIONS = [];
+    for (const d of [...matchDests(to), ...countryDests]) {
+      if (seen.has(d.id)) continue;
+      seen.add(d.id);
+      out.push(d);
+    }
+    return out.slice(0, 9);
+  }, [to, countryDests]);
+
+  const exactMatch = exactDestOf(to);
+
+  /* 전세계 지오코딩 — 프리셋에 없는 도시·국가도 실시간으로 찾는다 */
+  useEffect(() => {
+    const q = to.trim();
+    if (open !== "to" || q.length < 1 || exactDestOf(q)) {
+      setHits([]);
+      setLoading(false);
+      return;
+    }
+    let alive = true;
+    setLoading(true);
+    const timer = setTimeout(() => {
+      fetch(`/api/places/search?q=${encodeURIComponent(q)}&lang=${lang}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { items?: Place[] } | null) => {
+          if (alive) setHits(d?.items ?? []);
+        })
+        .catch(() => {
+          if (alive) setHits([]);
+        })
+        .finally(() => {
+          if (alive) setLoading(false);
+        });
+    }, 320);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [to, open, lang]);
+
+  const dynamicHits = useMemo(
+    () =>
+      hits.filter(
+        (h) => !DESTINATIONS.some((d) => norm(d.name[lang] || d.name.en) === norm(h.name) || norm(d.name.ko) === norm(h.name) || norm(d.name.en) === norm(h.name))
+      ),
+    [hits, lang]
+  );
 
   function applyFromOption(o: OriginPoint) {
     if (o.id === "geo") {
@@ -91,15 +153,25 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
 
   function applyDest(id: string) {
     setDestId(id);
+    setDestDraft(null);
     setOpen(null);
+    /* 프리셋을 고르면 바로 경로 화면으로 */
+    openRoute(id);
   }
 
   function applyDestText(v: string) {
     const s = v.trim();
     if (!s) return;
     setTo(s);
+    setDestDraft(null);
     setOpen(null);
-    openCustomRoute(s);
+    openPlaceQuery(s);
+  }
+
+  function applyPlace(h: Place) {
+    setDestDraft(null);
+    setOpen(null);
+    openPlace(h);
   }
 
   function swap() {
@@ -169,11 +241,18 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
               value={to}
               onChange={(e) => {
                 setTo(e.target.value);
+                setDestDraft(e.target.value);
                 setOpen("to");
               }}
               onFocus={() => setOpen("to")}
               onKeyDown={(e) => {
-                if (e.key === "Enter") (exactDest ? applyDest(destMatches[0].id) : applyDestText(to));
+                if (e.key === "Enter") {
+                  const hit = exactDestOf(to);
+                  if (hit) applyDest(hit.id);
+                  else if (dynamicHits[0]) applyPlace(dynamicHits[0]);
+                  else if (destMatches[0] && norm(destMatches[0].name[lang] || destMatches[0].name.en).startsWith(norm(to))) applyDest(destMatches[0].id);
+                  else applyDestText(to);
+                }
                 if (e.key === "Escape") setOpen(null);
               }}
               placeholder={t("search.toPh")}
@@ -188,6 +267,7 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
                 aria-label={t("search.clear")}
                 onClick={() => {
                   setTo("");
+                  setDestDraft(null);
                   setOpen("to");
                   toRef.current?.focus();
                 }}
@@ -249,7 +329,26 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
                     </span>
                   </button>
                 ))}
-                {!exactDest && to.trim() ? (
+                {dynamicHits.length ? (
+                  <>
+                    <div className="achead sub">
+                      <span>{t("search.worldwide")}</span>
+                    </div>
+                    {dynamicHits.map((h) => (
+                      <button key={h.id} type="button" className="acrow" onClick={() => applyPlace(h)}>
+                        <span className="acico">
+                          {h.cc ? <Flag code={h.cc} /> : <Icon name="pin" size={14} />}
+                        </span>
+                        <span className="actx">
+                          <b>{h.name}</b>
+                          <small>{h.detail || (h.country && h.country !== h.name ? h.country : "")}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </>
+                ) : null}
+                {loading ? <div className="acnote">{t("search.searching")}</div> : null}
+                {!exactMatch && to.trim() && !dynamicHits.length && !loading ? (
                   <button type="button" className="acrow use" onClick={() => applyDestText(to)}>
                     <span className="acico">
                       <Icon name="search" size={14} />

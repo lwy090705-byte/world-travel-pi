@@ -131,6 +131,28 @@ export function Stat({ k, v }: { k: string; v: string }) {
   );
 }
 
+const LOCAL_FLAGS = new Set([
+  "kr", "jp", "us", "fr", "gb", "th", "vn", "au", "ae", "eg", "br", "id",
+  "ca", "it", "es", "ar", "pe", "nz", "za", "tw", "sg", "cn",
+]);
+
 export function Flag({ code, className = "flagimg" }: { code: string; className?: string }) {
-  return <img src={`/flags/${code}.png`} alt="" className={className} width={17} height={12} loading="eager" />;
+  /* 로컬에 없는 나라 국기는 flagcdn에서 바로 불러온다 */
+  const src = LOCAL_FLAGS.has(code) ? `/flags/${code}.png` : `https://flagcdn.com/w40/${code}.png`;
+  return (
+    <img
+      src={src}
+      alt=""
+      className={className}
+      width={17}
+      height={12}
+      loading="eager"
+      onError={(e) => {
+        const img = e.currentTarget;
+        if (img.dataset.fb) return;
+        img.dataset.fb = "1";
+        img.src = `https://flagcdn.com/w40/${code}.png`;
+      }}
+    />
+  );
 }

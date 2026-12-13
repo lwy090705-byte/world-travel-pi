@@ -7,6 +7,18 @@ export interface LatLng {
 
 const enc = encodeURIComponent;
 
+/** 두 좌표 사이 대권(직선) 거리 km — 10km 단위 반올림. 해외 총거리 표시에 쓴다. */
+export function directKm(a: LatLng, b: LatLng): number {
+  const R = 6371.0088;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return Math.round((2 * R * Math.asin(Math.sqrt(h))) / 10) * 10;
+}
+
 export function googleTransit(dest: Destination, origin: LatLng & { q?: string }): string {
   const from = origin.q ? enc(origin.q) : `${origin.lat},${origin.lng}`;
   return `https://www.google.com/maps/dir/?api=1&origin=${from}&destination=${dest.lat},${dest.lng}&travelmode=transit`;
@@ -24,6 +36,57 @@ export function googleDirText(origin: string, dest: string, mode: "transit" | "d
 
 export function googleSearchText(q: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${enc(q)}`;
+}
+
+/* ---------- 좌표 기반(세계 검색 결과) ---------- */
+const fromParam = (o: LatLng & { q?: string }) => (o.q ? enc(o.q) : `${o.lat},${o.lng}`);
+
+export function googleDirPlace(
+  origin: LatLng & { q?: string },
+  place: { name?: string; lat?: number; lon?: number },
+  mode: "transit" | "driving" | "walking" = "transit"
+): string {
+  const dest =
+    place.lat != null && place.lon != null ? `${place.lat},${place.lon}` : enc(place.name ?? "");
+  return `https://www.google.com/maps/dir/?api=1&origin=${fromParam(origin)}&destination=${dest}&travelmode=${mode}`;
+}
+
+/** Google Flights — 출발·도착 공항 코드로 실시간 항공권 검색 */
+export function googleFlights(fromCode: string, toCode: string, lang: string): string {
+  const hl = LANG_HL[lang] ?? "en";
+  return `https://www.google.com/travel/flights?q=${enc(`Flights from ${fromCode} to ${toCode}`)}&curr=KRW&hl=${hl}`;
+}
+
+const LANG_HL: Record<string, string> = {
+  ko: "ko", en: "en", ja: "ja", zh: "zh-CN", es: "es", fr: "fr",
+  de: "de", pt: "pt-BR", vi: "vi", th: "th", id: "id", ru: "ru",
+};
+
+export function googlePlaceView(place: { name?: string; lat?: number; lon?: number }): string {
+  if (place.lat != null && place.lon != null) {
+    return `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lon}`;
+  }
+  return googleSearchText(place.name ?? "");
+}
+
+export function uberPlace(origin: LatLng, place: { name?: string; lat?: number; lon?: number }): string {
+  if (place.lat != null && place.lon != null) {
+    return `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${origin.lat}&pickup[longitude]=${origin.lng}&dropoff[latitude]=${place.lat}&dropoff[longitude]=${place.lon}&dropoff[nickname]=${enc(place.name ?? "")}`;
+  }
+  return `https://m.uber.com/ul/?action=setPickup&dropoff[formatted_address]=${enc(place.name ?? "")}`;
+}
+
+export function kakaoTPlace(place: { name?: string; lat?: number; lon?: number }): string {
+  if (place.lat != null && place.lon != null) {
+    return `kakaot://taxi?dest_lat=${place.lat}&dest_lng=${place.lon}&dest_name=${enc(place.name ?? "")}`;
+  }
+  return `kakaot://taxi?dest_name=${enc(place.name ?? "")}`;
+}
+
+/** 디디추싱 (중화권) */
+export const DIDI_LINK = "https://www.didiglobal.com/";
+export function grabHome(cc?: string): string {
+  return GRAB_SITE[(cc ?? "").toLowerCase()] ?? "https://www.grab.com/sg/transport/";
 }
 
 export function uberText(dest: string): string {
@@ -65,8 +128,25 @@ export function uber(dest: Destination, origin: LatLng): string {
   return `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${origin.lat}&pickup[longitude]=${origin.lng}&dropoff[latitude]=${dest.lat}&dropoff[longitude]=${dest.lng}&dropoff[nickname]=${enc(dest.name.en)}`;
 }
 
-export function grab(): string {
-  return "https://www.grab.com/th/en/";
+/** Grab 운영 국가별 지역 사이트 (우버 미운영 지역) */
+const GRAB_SITE: Record<string, string> = {
+  th: "https://www.grab.com/th/en/transport/",
+  vn: "https://www.grab.com/vn/en/transport/",
+  id: "https://www.grab.com/id/en/transport/",
+  sg: "https://www.grab.com/sg/transport/",
+  my: "https://www.grab.com/my/en/transport/",
+  ph: "https://www.grab.com/ph/en/transport/",
+  kh: "https://www.grab.com/kh/en/transport/",
+  mm: "https://www.grab.com/mm/en/transport/",
+};
+
+/** 동남아 등 Grab이 주력인 국가인지 */
+export function isGrabCountry(country: string): boolean {
+  return country in GRAB_SITE;
+}
+
+export function grabTransport(country: string): string {
+  return GRAB_SITE[country] ?? "https://www.grab.com/sg/transport/";
 }
 
 export function otaLinks(dest: Destination, stay: Stay) {

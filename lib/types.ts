@@ -3,7 +3,29 @@ import type { Lang } from "./i18n";
 export type L10n = Record<Lang, string>;
 export type Bi = { ko: string; en: string };
 
-export type CountryId = "kr" | "jp" | "us" | "fr" | "gb" | "th" | "vn" | "au" | "ae" | "eg" | "br";
+export type CountryId =
+  | "kr"
+  | "jp"
+  | "us"
+  | "fr"
+  | "gb"
+  | "th"
+  | "vn"
+  | "au"
+  | "ae"
+  | "eg"
+  | "br"
+  | "id"
+  | "ca"
+  | "it"
+  | "es"
+  | "ar"
+  | "pe"
+  | "nz"
+  | "za"
+  | "tw"
+  | "sg"
+  | "cn";
 export type CurrencyCode =
   | "KRW"
   | "JPY"
@@ -15,7 +37,16 @@ export type CurrencyCode =
   | "AUD"
   | "AED"
   | "EGP"
-  | "BRL";
+  | "BRL"
+  | "IDR"
+  | "CAD"
+  | "ARS"
+  | "PEN"
+  | "NZD"
+  | "ZAR"
+  | "TWD"
+  | "SGD"
+  | "CNY";
 
 /** 홈 화면 대륙 필터 */
 export type Continent = "kr" | "asia" | "europe" | "na" | "sa" | "oceania" | "mea";
@@ -57,7 +88,9 @@ export type CatKey =
   | "bakery"
   | "bar"
   | "noodle"
-  | "soup";
+  | "soup"
+  | "italian"
+  | "chinese";
 
 export type AreaKey =
   | "beach"
@@ -120,7 +153,6 @@ export interface Route {
   transfers: number;
   legs: Leg[];
 }
-
 export interface Stay {
   id: string;
   name: Bi;
@@ -169,6 +201,8 @@ export interface TripType {
 
 export interface Destination {
   id: string;
+  /** 검색 별칭 (예: 발리섬, NYC) — 12개국어 이름과 함께 검색에 쓴다 */
+  aliases?: string[];
   country: CountryId;
   kind: "domestic" | "overseas";
   continent: Continent;

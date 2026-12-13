@@ -1,5 +1,6 @@
 import type { Bi, CountryId, Destination, L10n } from "../types";
 import { EXTRA_DESTS } from "./extra";
+import { GLOBAL_DESTS } from "./global";
 import { STAYS } from "./stays";
 import { FOODS } from "./foods";
 import { ROUTES } from "./routes";
@@ -16,7 +17,11 @@ const PREP = {
   ae: ["passport", "adapter", "insurance", "esim", "cash", "sunscreen"],
   eg: ["passport", "adapter", "insurance", "cash", "sunscreen", "medicine"],
   br: ["passport", "adapter", "insurance", "esim", "mosquito", "cash"],
+  id: ["passport", "adapter", "mosquito", "grab", "cash", "esim"],
 } as const;
+
+/** 국가별 준비물 목록 (세계 검색 결과의 기본 체크리스트에도 쓴다) */
+export const PREP_BY_COUNTRY: Record<string, string[]> = PREP as unknown as Record<string, string[]>;
 
 const n = (
   ko: string,
@@ -460,8 +465,19 @@ const CURRENCY: Record<string, Destination["currency"]> = {
   vn: "VND",
 };
 
-const CONTINENT: Record<CountryId, Destination["continent"]> = {
+const CONTINENT: Record<string, Destination["continent"]> = {
   kr: "kr",
+  ca: "na",
+  it: "europe",
+  es: "europe",
+  ar: "sa",
+  pe: "sa",
+  nz: "oceania",
+  za: "mea",
+  id: "asia",
+  tw: "asia",
+  sg: "asia",
+  cn: "asia",
   jp: "asia",
   th: "asia",
   vn: "asia",
@@ -474,19 +490,42 @@ const CONTINENT: Record<CountryId, Destination["continent"]> = {
   br: "sa",
 };
 
-export const DESTINATIONS: Destination[] = [
+const RAW_DESTS: Destination[] = [
   ...CORE.map((d) => ({
     ...d,
     kind: (d.country === "kr" ? "domestic" : "overseas") as Destination["kind"],
     continent: CONTINENT[d.country],
     currency: CURRENCY[d.country],
-    prep: [...PREP[d.country]],
+    prep: [...((PREP as unknown as Record<string, Destination["prep"]>)[d.country] ?? [])],
     stays: STAYS[d.id],
     foods: FOODS[d.id],
     routes: ROUTES[d.id],
   })),
   ...EXTRA_DESTS,
+  ...GLOBAL_DESTS,
 ];
+
+/* 기존 프리셋 검색 별칭 (12개국어 이름에 더해 함께 검색) */
+const ALIASES: Record<string, string[]> = {
+  tokyo: ["동경", "tokyo city"],
+  osaka: ["오사카시"],
+  bangkok: ["방콕시", "bkk"],
+  paris: ["빠리", "paris city"],
+  london: ["런던시", "ldn"],
+  newyork: ["뉴욕시", "nyc", "new york city", "맨해튼"],
+  danang: ["다낭시", "da nang"],
+  sydney: ["시드니시"],
+  dubai: ["두바이시"],
+  cairo: ["카이로시"],
+  rio: ["리우데자네이루", "리우"],
+  saopaulo: ["상파울루", "상파울로", "sao paulo"],
+  goldcoast: ["골드코스트시"],
+};
+
+export const DESTINATIONS: Destination[] = RAW_DESTS.map((d) => ({
+  ...d,
+  aliases: d.aliases ?? ALIASES[d.id],
+}));
 
 export const DEST_BY_ID: Record<string, Destination> = Object.fromEntries(
   DESTINATIONS.map((d) => [d.id, d])
@@ -497,4 +536,29 @@ export const OVERSEAS = DESTINATIONS.filter((d) => d.kind === "overseas");
 
 export function getDest(id: string | null | undefined): Destination {
   return (id && DEST_BY_ID[id]) || DEST_BY_ID.gangneung;
+}
+
+const normQ = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "");
+
+/** 여행지 검색 대상 문자열 — 12개국어 이름 + id + 별칭 (UI 언어와 무관하게 모두 비교) */
+export function destSearchNames(d: Destination): string[] {
+  return [
+    ...Object.values(d.name),
+    ...(d.aliases ?? []),
+    d.id,
+  ].map(normQ);
+}
+
+/** 검색어와 맞는 여행지 목록 */
+export function matchDests(q: string): Destination[] {
+  const s = normQ(q);
+  if (!s) return [];
+  return DESTINATIONS.filter((d) => destSearchNames(d).some((n) => n.includes(s)));
+}
+
+/** 검색어가 여행지 이름(12개국어·별칭)과 정확히 같은지 */
+export function exactDest(q: string): Destination | undefined {
+  const s = normQ(q);
+  if (!s) return undefined;
+  return DESTINATIONS.find((d) => destSearchNames(d).includes(s));
 }

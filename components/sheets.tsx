@@ -61,7 +61,7 @@ export function PlaceSheet({
   mode: "dest" | "origin";
   onClose: () => void;
 }) {
-  const { t, lang, dest, setDestId, origin, setOrigin } = ctx;
+  const { t, lang, dest, setDestId, origin, setOrigin, openPlaceQuery, openRoute } = ctx;
   const [q, setQ] = useState("");
 
   const list = useMemo(() => {
@@ -143,6 +143,27 @@ export function PlaceSheet({
         </div>
       ) : (
         <div className="destlist">
+          {q.trim() && !list.some((d) => (d.name[lang] || d.name.en).toLowerCase() === q.trim().toLowerCase()) ? (
+            <button
+              className="destrow use"
+              onClick={() => {
+                openPlaceQuery(q.trim());
+                onClose();
+              }}
+              type="button"
+            >
+              <span className="drico blue">
+                <Icon name="search" size={17} />
+              </span>
+              <span className="drtx">
+                <span className="nm">{t("search.useText", { q: q.trim() })}</span>
+                <span className="sb">{t("search.freeNote")}</span>
+              </span>
+              <span className="rt">
+                <Icon name="chev" size={10} />
+              </span>
+            </button>
+          ) : null}
           {list.map((d) => (
             <button
               key={d.id}
@@ -150,6 +171,7 @@ export function PlaceSheet({
               onClick={() => {
                 setDestId(d.id);
                 onClose();
+                openRoute(d.id);
               }}
               type="button"
             >

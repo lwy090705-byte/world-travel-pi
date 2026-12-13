@@ -4,9 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import Icon from "./Icons";
 import SearchCard from "./search";
 import { CheckRow, Flag, Ring } from "./ui";
-import { DESTINATIONS, getDest } from "@/lib/data/destinations";
+import { DESTINATIONS, exactDest as exactDestOf, getDest, matchDests, PREP_BY_COUNTRY } from "@/lib/data/destinations";
 import { FESTIVALS, festivalsFor } from "@/lib/data/festivals";
 import { prepWhyKey } from "@/lib/data/prep";
+import { buildBudget, buildItinerary, rideAppName, transitPass } from "@/lib/itinerary";
+import { fareEstimateKrw, flightEstimateMin, haversineKm, prepForCc, rideApps, type Place, type RideApp } from "@/lib/place";
 import {
   fmtDuration,
   fmtMoney,
@@ -18,7 +20,17 @@ import {
   pickBi,
 } from "@/lib/format";
 import {
+  DIDI_LINK,
+  directKm,
   foodLinks,
+  googleDirPlace,
+  googleFlights,
+  googlePlaceView,
+  grabHome,
+  grabTransport,
+  isGrabCountry,
+  kakaoTPlace,
+  uberPlace,
   googleDirText,
   googleDrive,
   googleSearchText,
@@ -33,28 +45,18 @@ import {
   uberText,
 } from "@/lib/links";
 import { LANG_META } from "@/lib/i18n";
-import type { Continent, Destination } from "@/lib/types";
+import type { Continent, Destination, PrepItemKey } from "@/lib/types";
 import type { AppCtx, RouteMode } from "./context";
 
 /* --------------------------------------------------------------- popular */
 const POPULAR = [
-  "jeju",
-  "gangneung",
-  "tokyo",
-  "paris",
-  "dubai",
-  "sydney",
-  "rio",
-  "osaka",
-  "busan",
-  "london",
-  "newyork",
-  "cairo",
-  "goldcoast",
-  "saopaulo",
-  "gyeongju",
-  "bangkok",
-  "danang",
+  "jeju","gangneung","busan","gyeongju",
+  "tokyo","osaka","bangkok","danang","bali","taipei","singapore","shanghai",
+  "paris","london","rome","barcelona",
+  "newyork","la","honolulu","vancouver",
+  "sydney","goldcoast","melbourne","queenstown",
+  "dubai","abudhabi","cairo","capetown",
+  "rio","saopaulo","buenosaires","cusco",
 ];
 
 const CHIPS: (Continent | "all")[] = ["all", "kr", "asia", "europe", "na", "sa", "oceania", "mea"];
@@ -65,7 +67,7 @@ function chipLabel(t: AppCtx["t"], c: Continent | "all") {
 
 /* ------------------------------------------------------------------- HOME */
 export function HomeTab({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, dest, origin, openSheet, setDestId, openRoute, piKrw } = ctx;
+  const { t, lang, dest, origin, openSheet, setDestId, openRoute, openCustomRoute, destDraft, piKrw } = ctx;
   const [chip, setChip] = useState<Continent | "all">("all");
   const [expanded, setExpanded] = useState(false);
   const [month, setMonth] = useState(12);
@@ -101,7 +103,18 @@ export function HomeTab({ ctx }: { ctx: AppCtx }) {
     <div className="homeBody">
       <SearchCard ctx={ctx} />
 
-      <button className="cta" type="button" onClick={() => openRoute(dest.id, metaMode)}>
+      <button
+        className="cta"
+        type="button"
+        onClick={() => {
+          /* 도착 칸에 쳐 둔 검색어가 있으면 그 검색어로 바로 연다 */
+          const q = (destDraft ?? "").trim();
+          const hit = q ? exactDestOf(q) ?? matchDests(q)[0] : undefined;
+          if (hit) openRoute(hit.id, metaMode);
+          else if (q && q !== name) openCustomRoute(q);
+          else openRoute(dest.id, metaMode);
+        }}
+      >
         <span className="ctaico">
           <Icon name="plane" size={17} />
         </span>
@@ -161,9 +174,6 @@ export function HomeTab({ ctx }: { ctx: AppCtx }) {
           <Icon name="plane" size={12} />
         </span>
         <b className="shtitle">{t("home.popular")}</b>
-        <span className="pipill">
-          <i>π</i> {t("home.premium")}
-        </span>
         <button className="shmore" type="button" onClick={() => setExpanded((v) => !v)}>
           {expanded ? t("home.collapse") : t("common.more")} <Icon name="chev" size={8} />
         </button>
@@ -187,6 +197,10 @@ export function HomeTab({ ctx }: { ctx: AppCtx }) {
           ))}
         </div>
       )}
+
+      <p className="premnote">
+        <Icon name="info" size={11} /> {t("home.premiumNote")}
+      </p>
 
       <div className="ehead">
         <span className="eico">
@@ -498,6 +512,9 @@ export function PlanTab({ ctx }: { ctx: AppCtx }) {
   const total = dest.prep.length;
   const pct = total ? (done / total) * 100 : 0;
   const name = dest.name[lang] || dest.name.en;
+  const plan = buildItinerary(dest, t, lang);
+  const budget = buildBudget(dest, t, fmtMoney, fmtWon, lang);
+  const pass = transitPass(dest);
 
   return (
     <div className="page">
@@ -573,19 +590,71 @@ export function PlanTab({ ctx }: { ctx: AppCtx }) {
       </div>
 
       <div className={`planlist ${piUnlocked ? "" : "locked"}`}>
-        {[t("pi.plan1"), t("pi.plan2"), t("pi.plan3")].map((title, i) => (
-          <div className="planrow" key={i}>
-            <span className="plannum">{i + 1}</span>
-            <span className="plantx">
-              <span className="ti">{title}</span>
-              <span className="ds">
-                {pickBi(lang, dest.piSpots[i])} · {[t("pi.plan1d"), t("pi.plan2d"), t("pi.plan3d")][i]}
+        {plan.map((d, i) => (
+          <div className="dayblock" key={i}>
+            <div className="dayhead">
+              <span className="plannum">{i + 1}</span>
+              <span className="daytx">
+                <b>{d.title}</b>
+                <small>{d.desc}</small>
               </span>
-            </span>
-            {piUnlocked ? <Icon name="check" size={12} className="okmark" /> : <Icon name="info" size={12} className="lockmark" />}
+              {piUnlocked ? <Icon name="check" size={12} className="okmark" /> : <Icon name="info" size={12} className="lockmark" />}
+            </div>
+            {piUnlocked ? (
+              <div className="slots">
+                {d.slots.map((slot, j) => (
+                  <div className={`slot ${slot.kind}`} key={j}>
+                    <span className="stime num">{slot.time}</span>
+                    <span className="stitle">{slot.title}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
         ))}
       </div>
+
+      {piUnlocked ? (
+        <>
+          <div className="sechead">
+            <span className="shico gold">
+              <Icon name="wallet" size={12} />
+            </span>
+            <b className="shtitle">{t("plan.budget")}</b>
+            <span className="shcount">{budget.localTotal}</span>
+          </div>
+          <div className="costcard">
+            {budget.rows.map((r) => (
+              <div className="costrow" key={r.key}>
+                <span className="ct">
+                  <span className="lb">{r.label}</span>
+                </span>
+                <span className="val num">{r.value}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="sechead">
+            <span className="shico blue">
+              <Icon name="bus" size={12} />
+            </span>
+            <b className="shtitle">{t("plan.transitTips")}</b>
+          </div>
+          <div className="tipbox">
+            <Icon name="info" size={13} />
+            <span>
+              {t("plan.tipPass", { pass })}
+              <br />
+              {t("plan.tipApp", { app: rideAppName(dest) })}
+              <br />
+              {t("plan.tipMarket")}
+            </span>
+          </div>
+        </>
+      ) : (
+        <p className="section-note">{t("pi.lockedNote")}</p>
+      )}
+
       <button className="btn primary block" type="button" onClick={() => openSheet("pi")}>
         <Icon name="wallet" size={14} />
         {piUnlocked ? t("pi.unlocked") : t("pi.unlock")}
@@ -701,12 +770,15 @@ export function RouteView({
   mode: RouteMode;
   setMode: (m: RouteMode) => void;
   onBack: () => void;
-  custom: string | null;
+  custom: Place | null;
 }) {
   const { t, lang, origin, setDestId, openSheet } = ctx;
   const units = { hour: t("common.hour"), min: t("common.min") };
-  const name = custom ?? (dest.name[lang] || dest.name.en);
+  const name = custom ? custom.name : dest.name[lang] || dest.name.en;
   const originLabel = pickBi(lang, origin.label);
+  const overseas = dest.kind === "overseas";
+  const totalKm = overseas ? directKm(origin, dest) : dest.driveKm;
+  const hasKm = overseas || dest.driveKm > 0;
 
   return (
     <div className="page routepage">
@@ -715,7 +787,7 @@ export function RouteView({
           <Icon name="left" size={16} />
         </button>
         <div className="rbtx">
-          <b>{custom ? custom : t("route.title")}</b>
+          <b>{custom ? custom.name : t("route.title")}</b>
           <small>
             {originLabel} → {name}
           </small>
@@ -726,7 +798,7 @@ export function RouteView({
       </div>
 
       {custom ? (
-        <FreeRoute ctx={ctx} place={custom} />
+        <PlaceRoute ctx={ctx} place={custom} mode={mode} setMode={setMode} />
       ) : (
         <>
           <div className="rhero">
@@ -747,7 +819,18 @@ export function RouteView({
           <div className="rstats">
             <div className="rstat">
               <span>{t("dest.km")}</span>
-              <b className="num">{dest.driveKm > 0 ? `${dest.driveKm}${t("common.km")}` : "—"}</b>
+              <b className="num">
+                {!hasKm ? (
+                  "—"
+                ) : (
+                  <>
+                    {overseas ? <small className="apx">{t("common.approx")}</small> : null}
+                    {fmtNum(lang, totalKm)}
+                    <small className="un">{t("common.km")}</small>
+                  </>
+                )}
+              </b>
+              {overseas ? <em className="rsub">{t("dest.kmDirect")}</em> : null}
             </div>
             <div className="rstat">
               <span>{t("dest.min")}</span>
@@ -879,8 +962,33 @@ function TransitRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
                     </span>
                   </div>
                   <div className="tm">
-                    {t(`transit.leg.${leg.mode}` as const)} · {leg.min}
-                    {t("common.min")}
+                    {leg.mode === "flight" ? (
+                      <>
+                        {t("transit.flightDur", { dur: fmtDuration(leg.min, units) })}
+                        {(() => {
+                          const m = `${leg.line?.en ?? ""} ${leg.line?.ko ?? ""}`.match(/([A-Z]{3})\s*[\u2192\-\u2013]\s*([A-Z]{3})/);
+                          const fromCode = m?.[1] ?? "ICN";
+                          const toCode = m?.[2] ?? dest.airport?.code;
+                          if (!toCode) return null;
+                          return (
+                            <a
+                              className="flightbtn"
+                              href={googleFlights(fromCode, toCode, lang)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <Icon name="plane" size={9} /> {t("transit.bookFlight")}
+                              <Icon name="chev" size={7} />
+                            </a>
+                          );
+                        })()}
+                      </>
+                    ) : (
+                      <>
+                        {t(`transit.leg.${leg.mode}` as const)} · {leg.min}
+                        {t("common.min")}
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -982,14 +1090,14 @@ function DriveRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
       <div className="metricgrid">
         <div className="bigtile">
           <div className="k">
-            <Icon name="map" size={11} /> {t("drive.distance")}
+            <Icon name="map" size={11} /> {overseas ? t("drive.airportShort") : t("drive.distance")}
           </div>
           <div className="v num">
             {fmtNum(lang, km)}
             <small>{t("common.km")}</small>
           </div>
           <div className="s">
-            {overseas && ap ? t("drive.airportLeg", { airport: pickBi(lang, ap.name) }) : t("drive.sub")}
+            {overseas && ap ? t("drive.airportBasis", { airport: pickBi(lang, ap.name) }) : t("drive.sub")}
           </div>
         </div>
         <div className="bigtile">
@@ -1089,6 +1197,7 @@ function TaxiRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
   const km = dest.driveKm;
   const cur = dest.currency;
   const taxi = Math.round(dest.taxiBase + km * dest.taxiPerKm);
+  const grabCity = isGrabCountry(dest.country);
 
   return (
     <>
@@ -1111,13 +1220,13 @@ function TaxiRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
           </span>
           <span className="cago">{t("common.open")}</span>
         </a>
-        <a className="carapp" href={uber(dest, start)} target="_blank" rel="noreferrer">
-          <span className="navlogo" style={{ background: "#111", color: "#fff" }}>
-            U
+        <a className="carapp" href={grabCity ? grabTransport(dest.country) : uber(dest, start)} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: grabCity ? "#00B14F" : "#111", color: "#fff" }}>
+            {grabCity ? "G" : "U"}
           </span>
           <span className="ca">
-            <b>Uber</b>
-            <small>{t("route.tab.taxi")}</small>
+            <b>{grabCity ? "Grab" : "Uber"}</b>
+            <small>{grabCity ? t("drive.grabSub") : t("route.tab.taxi")}</small>
           </span>
           <span className="cago">{t("common.open")}</span>
         </a>
@@ -1134,60 +1243,187 @@ function TaxiRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
       </div>
       <div className="tipbox">
         <Icon name="info" size={13} />
-        <span>{t("drive.taxiNote")}</span>
+        <span>{grabCity ? t("drive.grabNote") : t("drive.taxiNote")}</span>
       </div>
     </>
   );
 }
 
-/* -------------------------------------------------------------- FREE ROUTE */
-function FreeRoute({ ctx, place }: { ctx: AppCtx; place: string }) {
-  const { t, lang, origin } = ctx;
+/* ------------------------------------------------------- WORLD PLACE ROUTE */
+function PlaceRoute({
+  ctx,
+  place,
+  mode,
+  setMode,
+}: {
+  ctx: AppCtx;
+  place: Place;
+  mode: RouteMode;
+  setMode: (m: RouteMode) => void;
+}) {
+  const { t, lang, origin, checks, toggleCheck } = ctx;
+  const units = { hour: t("common.hour"), min: t("common.min") };
+  const cc = (place.cc ?? "").toLowerCase();
+  const hasLL = typeof place.lat === "number" && typeof place.lon === "number";
+  const km = hasLL ? haversineKm(origin, { lat: place.lat as number, lon: place.lon as number }) : 0;
+  const mins = flightEstimateMin(km);
+  const fare = fareEstimateKrw(km);
+  const apps = rideApps(cc);
+  const prep = prepForCc(cc, PREP_BY_COUNTRY) as PrepItemKey[];
+  const done = prep.filter((i) => checks[`${cc}:${i}`]).length;
+  const ota = otaSearchText(place.name);
   const from = origin.q ?? pickBi(lang, origin.label);
-  const ota = otaSearchText(place);
+  const placeCountry = place.country || t("search.worldwide");
+  const driveMin = km > 0 ? Math.round((km / 75) * 60) : 0;
+
+  const rideTile = (app: RideApp) => {
+    const cfg: Record<RideApp, { nm: string; sub: string; color: string; fg: string; letter: string; href: string }> = {
+      kakao: { nm: "카카오 T", sub: t("route.tab.taxi"), color: "#FFD400", fg: "#191919", letter: "T", href: kakaoTPlace(place) },
+      grab: { nm: "Grab", sub: t("drive.grabSub"), color: "#00B14F", fg: "#fff", letter: "G", href: grabHome(cc) },
+      didi: { nm: "디디추싱", sub: t("drive.didiSub"), color: "#FF7D41", fg: "#fff", letter: "D", href: DIDI_LINK },
+      uber: { nm: "Uber", sub: t("route.tab.taxi"), color: "#111111", fg: "#fff", letter: "U", href: uberPlace(origin, place) },
+    };
+    const c = cfg[app];
+    return (
+      <a className="carapp" key={app} href={c.href} target="_blank" rel="noreferrer">
+        <span className="navlogo" style={{ background: c.color, color: c.fg }}>
+          {c.letter}
+        </span>
+        <span className="ca">
+          <b>{c.nm}</b>
+          <small>{c.sub}</small>
+        </span>
+        <span className="cago">{t("common.open")}</span>
+      </a>
+    );
+  };
 
   return (
     <div className="freeroute">
-      <div className="freehead">
-        <div className="kick">
-          <Icon name="pin" size={11} /> {t("search.toLabel")}
-        </div>
-        <div className="ti">{place}</div>
-        <div className="ds">
-          {from} → {place}
-        </div>
-      </div>
-      <div className="tipbox">
-        <Icon name="info" size={13} />
-        <span>
-          <b>{t("route.freeTitle")}</b>
-          <br />
-          {t("search.freeNote")}
+      <div className="rhero phero">
+        <span className="rshade" />
+        <span className="rhtx">
+          <span className="rhflag">
+            {cc ? <Flag code={cc} /> : <Icon name="globe" size={10} />} {placeCountry}
+          </span>
+          <span className="rhname">{place.name}</span>
+          <span className="rhtag">{place.detail || t("search.worldwideHint")}</span>
         </span>
       </div>
 
+      <div className="rstats">
+        <div className="rstat">
+          <span>{t("dest.km")}</span>
+          <b className="num">
+            {hasLL ? (
+              <>
+                <small className="apx">{t("common.approx")}</small>
+                {fmtNum(lang, km)}
+                <small className="un">{t("common.km")}</small>
+              </>
+            ) : (
+              "—"
+            )}
+          </b>
+          {hasLL ? <em className="rsub">{t("dest.kmDirect")}</em> : null}
+        </div>
+        <div className="rstat">
+          <span>{t("dest.min")}</span>
+          <b className="num">{hasLL ? fmtDuration(mins, units) : "—"}</b>
+          {hasLL ? <em className="rsub">{t("place.flightEst")}</em> : null}
+        </div>
+        <div className="rstat">
+          <span>{t("dest.fare")}</span>
+          <b className="num">{hasLL ? `${fmtWon(lang, fare)}~` : "—"}</b>
+        </div>
+      </div>
+
+      <div className="modetabs" role="tablist" aria-label={t("route.title")}>
+        {(["transit", "drive", "taxi"] as RouteMode[]).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="tab"
+            aria-selected={mode === m}
+            className={`mtab ${mode === m ? "on" : ""}`}
+            onClick={() => setMode(m)}
+          >
+            <Icon name={m === "transit" ? "bus" : "car"} size={13} />
+            {m === "transit" ? t("route.tab.transit") : m === "drive" ? t("route.tab.drive") : t("route.tab.taxi")}
+          </button>
+        ))}
+      </div>
+
+      {mode === "transit" ? (
+        <>
+          <div className="tipbox">
+            <Icon name="info" size={13} />
+            <span>
+              <b>{t("route.freeTitle")}</b>
+              <br />
+              {t("route.freeNote")}
+            </span>
+          </div>
+          <a className="googlebtn" href={googleDirPlace(origin, place, "transit")} target="_blank" rel="noreferrer">
+            <Icon name="map" size={15} />
+            {t("transit.google")}
+          </a>
+        </>
+      ) : null}
+
+      {mode === "drive" ? (
+        <>
+          <div className="metricgrid">
+            <div className="bigtile">
+              <div className="k">
+                <Icon name="map" size={11} /> {t("drive.distance")}
+              </div>
+              <div className="v num">
+                {hasLL ? fmtNum(lang, km) : "—"}
+                {hasLL ? <small>{t("common.km")}</small> : null}
+              </div>
+              <div className="s">{t("dest.kmDirect")}</div>
+            </div>
+            <div className="bigtile">
+              <div className="k">
+                <Icon name="clock" size={11} /> {t("drive.time")}
+              </div>
+              <div className="v num">{hasLL && km <= 1500 ? fmtDuration(driveMin, units) : "—"}</div>
+              <div className="s">{t("common.estimate")}</div>
+            </div>
+          </div>
+          <div className="tipbox">
+            <Icon name="info" size={13} />
+            <span>{t("drive.rentalNote")}</span>
+          </div>
+          <a className="googlebtn" href={googleDirPlace(origin, place, "driving")} target="_blank" rel="noreferrer">
+            <Icon name="map" size={15} />
+            {t("transit.google")}
+          </a>
+        </>
+      ) : null}
+
+      {mode === "taxi" ? (
+        <>
+          <div className="carall">{apps.map((a) => rideTile(a))}</div>
+          <div className="tipbox">
+            <Icon name="info" size={13} />
+            <span>{apps.includes("grab") ? t("drive.grabNote") : t("drive.taxiNote")}</span>
+          </div>
+          <a className="googlebtn" href={googlePlaceView(place)} target="_blank" rel="noreferrer">
+            <Icon name="map" size={15} />
+            {t("transit.google")}
+          </a>
+        </>
+      ) : null}
+
+      <div className="sechead sm">
+        <span className="shico blue">
+          <Icon name="bed" size={12} />
+        </span>
+        <b className="shtitle sm">{t("dest.stay")}</b>
+      </div>
       <div className="navgrid">
-        <a className="navtile" href={googleDirText(from, place, "transit")} target="_blank" rel="noreferrer">
-          <span className="navlogo" style={{ background: "#1468EE", color: "#fff" }}>
-            <Icon name="bus" size={16} />
-          </span>
-          <span className="nm">{t("route.tab.transit")}</span>
-          <span className="sub">Google Maps</span>
-        </a>
-        <a className="navtile" href={googleDirText(from, place, "driving")} target="_blank" rel="noreferrer">
-          <span className="navlogo" style={{ background: "#4285F4", color: "#fff" }}>
-            <Icon name="car" size={16} />
-          </span>
-          <span className="nm">{t("route.tab.drive")}</span>
-          <span className="sub">Google Maps</span>
-        </a>
-        <a className="navtile" href={uberText(place)} target="_blank" rel="noreferrer">
-          <span className="navlogo" style={{ background: "#111", color: "#fff" }}>
-            U
-          </span>
-          <span className="nm">{t("route.tab.taxi")}</span>
-          <span className="sub">Uber</span>
-        </a>
         <a className="navtile" href={ota.agoda} target="_blank" rel="noreferrer">
           <span className="navlogo" style={{ background: "#F04E4E", color: "#fff" }}>
             A
@@ -1202,15 +1438,43 @@ function FreeRoute({ ctx, place }: { ctx: AppCtx; place: string }) {
           <span className="nm">{t("stay.ota.booking")}</span>
           <span className="sub">{t("stay.stays")}</span>
         </a>
-        <a className="navtile" href={googleSearchText(place)} target="_blank" rel="noreferrer">
+        <a className="navtile" href={googleSearchText(`${place.name} 맛집`)} target="_blank" rel="noreferrer">
           <span className="navlogo" style={{ background: "#0BA360", color: "#fff" }}>
             <Icon name="search" size={15} />
           </span>
           <span className="nm">{t("food.map")}</span>
           <span className="sub">{t("common.open")}</span>
         </a>
+        <a className="navtile" href={googlePlaceView(place)} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#4285F4", color: "#fff" }}>
+            M
+          </span>
+          <span className="nm">Google Maps</span>
+          <span className="sub">{t("common.open")}</span>
+        </a>
       </div>
-      <p className="section-note">{t("footer.note")}</p>
+
+      <div className="sechead sm">
+        <span className="shico blue">
+          <Icon name="shield" size={12} />
+        </span>
+        <b className="shtitle sm">{t("prep.title")}</b>
+        <span className="pipill">{t("prep.progress", { done, total: prep.length })}</span>
+      </div>
+      <div className="checklist card">
+        {prep.map((item) => (
+          <CheckRow
+            key={item}
+            on={!!checks[`${cc}:${item}`]}
+            name={t(`item.${item}` as const)}
+            why={t(prepWhyKey(cc as Destination["country"], item))}
+            onToggle={() => toggleCheck(cc, item)}
+          />
+        ))}
+      </div>
+      <p className="section-note">
+        {from} → {place.name} · {t("footer.note")}
+      </p>
     </div>
   );
 }
