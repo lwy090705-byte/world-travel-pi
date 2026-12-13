@@ -1640,7 +1640,7 @@ function PlaceRoute({
               </div>
               <a className="googlebtn" href={googleDirPlace(origin, place, "driving")} target="_blank" rel="noreferrer">
                 <Icon name="map" size={15} />
-                {t("transit.google")}
+                Google Maps · {t("common.open")}
               </a>
             </>
           )}
@@ -1656,7 +1656,7 @@ function PlaceRoute({
           </div>
           <a className="googlebtn" href={googlePlaceView(place)} target="_blank" rel="noreferrer">
             <Icon name="map" size={15} />
-            {t("transit.google")}
+            Google Maps · {t("common.open")}
           </a>
         </>
       ) : null}
