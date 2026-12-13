@@ -8,7 +8,7 @@ import { DESTINATIONS, exactDest as exactDestOf, getDest, matchDests, PREP_BY_CO
 import { FESTIVALS, festivalsFor } from "@/lib/data/festivals";
 import { prepWhyKey } from "@/lib/data/prep";
 import { buildBudget, buildItinerary, rideAppName, transitPass } from "@/lib/itinerary";
-import { fareEstimateKrw, flightEstimateMin, haversineKm, prepForCc, rideApps, type Place, type RideApp } from "@/lib/place";
+import { fallbackPhoto, fareEstimateKrw, flightEstimateMin, haversineKm, needsFlight, prepForCc, rideApps, type Place, type RideApp } from "@/lib/place";
 import {
   fmtDuration,
   fmtMoney,
@@ -22,9 +22,11 @@ import {
 import {
   DIDI_LINK,
   directKm,
+  departureAirport,
   foodLinks,
   googleDirPlace,
   googleFlights,
+  googleFlightsToCity,
   googlePlaceView,
   grabHome,
   grabTransport,
@@ -1294,6 +1296,10 @@ function PlaceRoute({
   const from = origin.q ?? pickBi(lang, origin.label);
   const placeCountry = place.country || t("search.worldwide");
   const driveMin = km > 0 ? Math.round((km / 75) * 60) : 0;
+  /* 해외(또는 300km 초과)면 항공 구간·항공권 예약 버튼을 보여 준다 */
+  const intl = needsFlight(cc, km);
+  const depCode = departureAirport(origin.id);
+  const hero = place.img || fallbackPhoto(cc);
 
   const rideTile = (app: RideApp) => {
     const cfg: Record<RideApp, { nm: string; sub: string; color: string; fg: string; letter: string; href: string }> = {
@@ -1320,13 +1326,24 @@ function PlaceRoute({
   return (
     <div className="freeroute">
       <div className="rhero phero">
+        <img
+          src={hero}
+          alt={place.name}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            const el = e.currentTarget;
+            el.onerror = null;
+            el.src = fallbackPhoto(cc);
+          }}
+        />
         <span className="rshade" />
         <span className="rhtx">
           <span className="rhflag">
             {cc ? <Flag code={cc} /> : <Icon name="globe" size={10} />} {placeCountry}
           </span>
           <span className="rhname">{place.name}</span>
-          <span className="rhtag">{place.detail || t("search.worldwideHint")}</span>
+          {place.detail && place.detail !== placeCountry ? <span className="rhtag">{place.detail}</span> : null}
         </span>
       </div>
 
@@ -1356,6 +1373,26 @@ function PlaceRoute({
           <b className="num">{hasLL ? `${fmtWon(lang, fare)}~` : "—"}</b>
         </div>
       </div>
+
+      {intl ? (
+        <div className="flightseg">
+          <span className="fico">
+            <Icon name="plane" size={16} />
+          </span>
+          <span className="ftx">
+            <b>
+              {depCode} → {place.name}
+            </b>
+            <small>
+              {t("place.fromKorea")} · {t("place.flightEst")} {hasLL ? fmtDuration(mins, units) : "—"}
+            </small>
+          </span>
+          <a className="flightbtn fbook" href={googleFlightsToCity(place.name, lang)} target="_blank" rel="noreferrer">
+            <Icon name="plane" size={9} /> {t("transit.bookFlight")}
+            <Icon name="chev" size={7} />
+          </a>
+        </div>
+      ) : null}
 
       <div className="modetabs" role="tablist" aria-label={t("route.title")}>
         {(["transit", "drive", "taxi"] as RouteMode[]).map((m) => (
@@ -1494,6 +1531,13 @@ function PlaceRoute({
       <p className="section-note">
         {from} → {place.name} · {t("footer.note")}
       </p>
+      {place.imgPage ? (
+        <p className="photocred">
+          <a href={place.imgPage} target="_blank" rel="noreferrer">
+            {t("place.photoCredit")}
+          </a>
+        </p>
+      ) : null}
     </div>
   );
 }

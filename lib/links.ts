@@ -57,6 +57,17 @@ export function googleFlights(fromCode: string, toCode: string, lang: string): s
   return `https://www.google.com/travel/flights?q=${enc(`Flights from ${fromCode} to ${toCode}`)}&curr=KRW&hl=${hl}`;
 }
 
+/** Google Flights — 검색한 도시 이름으로 (공항 코드가 없을 때) */
+export function googleFlightsToCity(city: string, lang: string): string {
+  const hl = LANG_HL[lang] ?? "en";
+  return `https://www.google.com/travel/flights?q=${enc(`Flights to ${city} from Seoul`)}&curr=KRW&hl=${hl}`;
+}
+
+/** 출발지에 맞는 한국 출발 공항 코드 */
+export function departureAirport(originId?: string): "ICN" | "GMP" {
+  return (originId ?? "") === "gmp" ? "GMP" : "ICN";
+}
+
 const LANG_HL: Record<string, string> = {
   ko: "ko", en: "en", ja: "ja", zh: "zh-CN", es: "es", fr: "fr",
   de: "de", pt: "pt-BR", vi: "vi", th: "th", id: "id", ru: "ru",

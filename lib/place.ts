@@ -15,8 +15,78 @@ export interface Place {
   country?: string;
   /** city | country | state | island | ... */
   type?: string;
-  /** 출처 (osm | photon | wiki) */
+  /** 출처 (osm | photon | wiki | hint) */
   src?: string;
+  /** 대표 사진 URL (위키백과 문서 대표 이미지) */
+  img?: string;
+  /** 사진 출처 문서 (저작자 표시용) */
+  imgPage?: string;
+}
+
+/** 사진을 못 받았을 때 쓰는 권역별 풍경 사진 (빈 파란 박스 방지) */
+const REGION_PHOTO: Record<string, string> = {
+  kr: "/images/dest-gangneung.webp",
+  jp: "/images/dest-tokyo.webp",
+  cn: "/images/dest-shanghai.webp",
+  tw: "/images/dest-taipei.webp",
+  hk: "/images/dest-taipei.webp",
+  mo: "/images/dest-taipei.webp",
+  mn: "/images/dest-tokyo.webp",
+  th: "/images/dest-bangkok.webp",
+  vn: "/images/dest-danang.webp",
+  sg: "/images/dest-singapore.webp",
+  my: "/images/dest-singapore.webp",
+  id: "/images/dest-bali.webp",
+  ph: "/images/dest-bali.webp",
+  kh: "/images/dest-bangkok.webp",
+  la: "/images/dest-bangkok.webp",
+  mm: "/images/dest-bangkok.webp",
+  in: "/images/dest-singapore.webp",
+  us: "/images/dest-newyork.webp",
+  ca: "/images/dest-vancouver.webp",
+  mx: "/images/dest-la.webp",
+  gu: "/images/dest-honolulu.webp",
+  mp: "/images/dest-honolulu.webp",
+  br: "/images/dest-saopaulo.webp",
+  ar: "/images/dest-buenosaires.webp",
+  pe: "/images/dest-cusco.webp",
+  gb: "/images/dest-london.webp",
+  ie: "/images/dest-london.webp",
+  fr: "/images/dest-paris.webp",
+  es: "/images/dest-barcelona.webp",
+  pt: "/images/dest-barcelona.webp",
+  it: "/images/dest-rome.webp",
+  gr: "/images/dest-rome.webp",
+  tr: "/images/dest-rome.webp",
+  de: "/images/dest-paris.webp",
+  at: "/images/dest-paris.webp",
+  ch: "/images/dest-paris.webp",
+  nl: "/images/dest-paris.webp",
+  be: "/images/dest-paris.webp",
+  cz: "/images/dest-paris.webp",
+  hu: "/images/dest-paris.webp",
+  pl: "/images/dest-paris.webp",
+  ru: "/images/dest-paris.webp",
+  au: "/images/dest-sydney.webp",
+  nz: "/images/dest-queenstown.webp",
+  ae: "/images/dest-abudhabi.webp",
+  qa: "/images/dest-abudhabi.webp",
+  sa: "/images/dest-abudhabi.webp",
+  eg: "/images/dest-cairo.webp",
+  ma: "/images/dest-cairo.webp",
+  za: "/images/dest-capetown.webp",
+};
+
+/** 권역 대표 풍경 사진 (사진이 없거나 로딩 실패했을 때) */
+export function fallbackPhoto(cc?: string): string {
+  return REGION_PHOTO[(cc ?? "").toLowerCase()] ?? "/images/dest-paris.webp";
+}
+
+/** 해외(항공) 구간으로 볼지 — 국내여도 300km가 넘으면 항공편 안내 */
+export const INTL_MIN_KM = 300;
+export function needsFlight(cc?: string, km = 0): boolean {
+  const c = (cc ?? "").toLowerCase();
+  return (!!c && c !== "kr") || km > INTL_MIN_KM;
 }
 
 export const DEFAULT_INTL_PREP = ["passport", "adapter", "esim", "insurance", "cash", "charger"] as const;

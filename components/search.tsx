@@ -7,7 +7,7 @@ import { DESTINATIONS, exactDest as exactDestOf, matchDests } from "@/lib/data/d
 import { DICTS, LANGS, type Key } from "@/lib/i18n";
 import { ORIGINS } from "@/lib/links";
 import { fmtWon, pickBi } from "@/lib/format";
-import type { Place } from "@/lib/place";
+import { fallbackPhoto, type Place } from "@/lib/place";
 import type { AppCtx, OriginPoint } from "./context";
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "");
@@ -336,11 +336,22 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
                     </div>
                     {dynamicHits.map((h) => (
                       <button key={h.id} type="button" className="acrow" onClick={() => applyPlace(h)}>
-                        <span className="acico">
-                          {h.cc ? <Flag code={h.cc} /> : <Icon name="pin" size={14} />}
-                        </span>
+                        <img
+                          className="acthumb"
+                          src={h.img || fallbackPhoto(h.cc)}
+                          alt=""
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            const el = e.currentTarget;
+                            el.onerror = null;
+                            el.src = fallbackPhoto(h.cc);
+                          }}
+                        />
                         <span className="actx">
-                          <b>{h.name}</b>
+                          <b>
+                            {h.cc ? <Flag code={h.cc} /> : <Icon name="pin" size={12} />} {h.name}
+                          </b>
                           <small>{h.detail || (h.country && h.country !== h.name ? h.country : "")}</small>
                         </span>
                       </button>
