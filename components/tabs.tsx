@@ -890,6 +890,27 @@ export function RouteView({
   );
 }
 
+const AIRPORT_CODE: [string, string][] = [
+  ["김포", "GMP"], ["인천", "ICN"], ["제주", "CJU"], ["나리타", "NRT"], ["하네다", "HND"],
+  ["간사이", "KIX"], ["수완나품", "BKK"], ["다낭", "DAD"], ["노이바이", "HAN"], ["샤를드골", "CDG"],
+  ["히스로", "LHR"], ["JFK", "JFK"], ["케네디", "JFK"], ["시드니", "SYD"], ["골드코스트", "OOL"],
+  ["두바이", "DXB"], ["카이로", "CAI"], ["리우", "GIG"], ["과룰류스", "GRU"], ["응우라라이", "DPS"],
+  ["타오위안", "TPE"], ["창이", "SIN"], ["푸둥", "PVG"], ["자이드", "AUH"], ["케이프타운", "CPT"],
+  ["멜버른", "MEL"], ["퀸스타운", "ZQN"], ["밴쿠버", "YVR"], ["호놀룰루", "HNL"], ["LAX", "LAX"],
+  ["레오나르도", "FCO"], ["엘 프라트", "BCN"], ["에세이사", "EZE"], ["쿠스코", "CUZ"],
+];
+
+/** 항공 구간에서 출발·도착 공항 코드를 찾는다 (라인 코드 → 공항 이름 → 여행지 공항) */
+function flightCodes(leg: { line?: { ko: string; en: string }; from: { ko: string; en: string }; to: { ko: string; en: string } }, dest: Destination): [string, string] | null {
+  const text = `${leg.line?.en ?? ""} ${leg.line?.ko ?? ""}`;
+  const m = text.match(/([A-Z]{3})\s*[\u2192\-\u2013]\s*([A-Z]{3})/);
+  if (m) return [m[1], m[2]];
+  const codeOf = (s: string) => AIRPORT_CODE.find(([k]) => s.includes(k))?.[1] ?? (/[A-Z]{3}/.test(s) ? (s.match(/[A-Z]{3}/) as RegExpMatchArray)[0] : undefined);
+  const from = codeOf(`${leg.from.ko} ${leg.from.en}`) ?? "ICN";
+  const to = codeOf(`${leg.to.ko} ${leg.to.en}`) ?? dest.airport?.code;
+  return to ? [from, to] : null;
+}
+
 function TransitRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
   const { t, lang, origin } = ctx;
   const [filter, setFilter] = useState<"all" | "bus" | "subway" | "mixed">("all");
@@ -966,14 +987,12 @@ function TransitRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
                       <>
                         {t("transit.flightDur", { dur: fmtDuration(leg.min, units) })}
                         {(() => {
-                          const m = `${leg.line?.en ?? ""} ${leg.line?.ko ?? ""}`.match(/([A-Z]{3})\s*[\u2192\-\u2013]\s*([A-Z]{3})/);
-                          const fromCode = m?.[1] ?? "ICN";
-                          const toCode = m?.[2] ?? dest.airport?.code;
-                          if (!toCode) return null;
+                          const codes = flightCodes(leg, dest);
+                          if (!codes) return null;
                           return (
                             <a
                               className="flightbtn"
-                              href={googleFlights(fromCode, toCode, lang)}
+                              href={googleFlights(codes[0], codes[1], lang)}
                               target="_blank"
                               rel="noreferrer"
                             >

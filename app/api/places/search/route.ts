@@ -301,9 +301,11 @@ export async function GET(req: NextRequest) {
   const items = merge(cands, q);
   const dict = isLang(lang) ? DICTS[lang] : DICTS.ko;
   for (const it of items) {
-    if (!it.country && it.cc) {
+    if (it.cc) {
       const key = `country.${it.cc}`;
-      it.country = ((dict as Record<string, string>)[key]) ?? it.cc.toUpperCase();
+      const known = (dict as Record<string, string>)[key];
+      if (known) it.country = known;
+      else if (!it.country) it.country = it.cc.toUpperCase();
     }
     if (!it.detail || it.detail === it.name) it.detail = it.country && it.country !== it.name ? it.country : "";
   }
