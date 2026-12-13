@@ -201,7 +201,13 @@ def main():
         inter["pi_status"] = page.locator(".pi-status").inner_text()[:80]
         page.close()
 
-        # Pi Browser flow with a stubbed SDK
+        # Pi Browser flow with a stubbed SDK (skipped when WT_SKIP_PI_FLOW=1)
+        if os.environ.get("WT_SKIP_PI_FLOW") == "1":
+            browser.close()
+            with open(f"{OUT}/report.json", "w") as f:
+                json.dump(report, f, ensure_ascii=False, indent=1)
+            print(json.dumps({"langs": len(report["langs"]), "issue_screens": sum(len(v["issues"]) for v in report["langs"].values()), "console": report["console"], "pageerrors": report["pageerrors"], "interactions": report["interactions"]}, ensure_ascii=False, indent=1))
+            return
         pctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, locale="ko-KR")
         pp = pctx.new_page()
         attach(pp)
