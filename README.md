@@ -17,6 +17,11 @@
 
 도착지를 누르면 여행지 상세 시트가 열리고, 출발 전 준비물을 바로 체크할 수 있습니다. 체크 상태는 `localStorage`에 저장됩니다.
 
+## 배포
+
+- 운영: https://world-travel-pi.vercel.app (Vercel · GitHub `main` 자동 배포)
+- 저장소: https://github.com/lwy090705-byte/world-travel-pi
+
 ## 실행
 
 ```bash
