@@ -1,0 +1,10 @@
+{
+  "name": "세계여행",
+  "short_name": "세계여행",
+  "description": "국내·해외 여행 길찾기 & 추천",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F7FB",
+  "theme_color": "#1F62F5",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

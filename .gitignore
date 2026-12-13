@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.DS_Store
+.vercel
+mock-src/
+cand*/
+contact.png
+heroes.png
+check.png
+stays.png
+cand*.png
+public/images/credits.json
