@@ -19,6 +19,8 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
   const [from, setFrom] = useState(originText);
   const [to, setTo] = useState(destText);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const fromRef = useRef<HTMLInputElement | null>(null);
+  const toRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (open !== "from") setFrom(originText);
@@ -125,6 +127,7 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
           <div className="inwrap">
             <Icon name="search" size={12} className="sic" />
             <input
+              ref={fromRef}
               value={from}
               onChange={(e) => {
                 setFrom(e.target.value);
@@ -148,6 +151,7 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
                 onClick={() => {
                   setFrom("");
                   setOpen("from");
+                  fromRef.current?.focus();
                 }}
               >
                 <Icon name="close" size={9} />
@@ -161,6 +165,7 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
           <div className="inwrap">
             <Icon name="search" size={14} className="sic" />
             <input
+              ref={toRef}
               value={to}
               onChange={(e) => {
                 setTo(e.target.value);
@@ -184,6 +189,7 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
                 onClick={() => {
                   setTo("");
                   setOpen("to");
+                  toRef.current?.focus();
                 }}
               >
                 <Icon name="close" size={9} />
