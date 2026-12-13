@@ -36,6 +36,7 @@ const GROUPS = [
       ["타이베이 101", "https://commons.wikimedia.org/w/index.php?search=Taipei+101+skyline"],
       ["싱가포르 마리나베이", "https://commons.wikimedia.org/w/index.php?search=Marina+Bay+Sands+Singapore"],
       ["상하이 와이탄", "https://commons.wikimedia.org/w/index.php?search=Shanghai+Bund+skyline"],
+      ["검색한 세계 도시 (위키백과 대표 사진)", "https://ko.wikipedia.org"],
     ],
   },
   {
@@ -91,7 +92,8 @@ export default function CreditsPage() {
         여행지·음식·숙소 사진은 Wikimedia Commons에서 자유 라이선스(CC BY, CC BY-SA, 퍼블릭 도메인)로 제공되는
         이미지를 사용했습니다. 강릉·부산·도쿄 일부와 시안용 음식 사진은 시안 제작 이미지입니다. 홈 상단의 3D 세계
         랜드마크 일러스트(세계여행 히어로)는 시안 제작 이미지입니다. 각 사진의 원본과 라이선스는 아래 Commons
-        링크에서 확인할 수 있습니다.
+        링크에서 확인할 수 있습니다. 검색으로 찾은 세계 도시는 위키백과 문서의 대표 사진을 그때그때 불러오며, 사진마다
+        문서 링크를 함께 표시합니다.
       </p>
       {GROUPS.map((g) => (
         <section key={g.title} style={{ marginTop: 18 }}>
