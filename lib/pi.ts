@@ -50,6 +50,29 @@ export function initPi(): void {
   }
 }
 
+export type PiAuthResult =
+  | { ok: true; user: PiUser }
+  | { ok: false; reason: "no_pi" | "cancel" | "error"; message?: string };
+
+/**
+ * Pi.authenticate 로 사용자 이름을 받아 온다. Pi Browser 밖에서는 no_pi 를 돌려주고
+ * 화면은 닉네임 미리보기로 대신한다.
+ */
+export async function authenticatePi(): Promise<PiAuthResult> {
+  if (!inPiBrowser() || !window.Pi) return { ok: false, reason: "no_pi" };
+  initPi();
+  try {
+    const res = await window.Pi.authenticate(["username", "payments"], () => undefined);
+    const user = res?.user;
+    if (!user?.uid) return { ok: false, reason: "error" };
+    return { ok: true, user: { uid: user.uid, username: user.username ?? "" } };
+  } catch (e) {
+    const message = (e as Error)?.message;
+    const cancelled = /cancel|denied|closed/i.test(message ?? "");
+    return { ok: false, reason: cancelled ? "cancel" : "error", message };
+  }
+}
+
 export type PiResult =
   | { ok: true; paymentId: string; txid: string }
   | { ok: false; reason: "no_pi" | "cancel" | "error"; message?: string };

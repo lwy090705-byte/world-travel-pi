@@ -6,9 +6,9 @@ import { CheckRow, Flag, Sheet } from "./ui";
 import { DESTINATIONS } from "@/lib/data/destinations";
 import { prepWhyKey } from "@/lib/data/prep";
 import { LANG_META, LANGS, type Lang } from "@/lib/i18n";
-import { fmtWon, pickBi } from "@/lib/format";
+import { pickBi, pickL } from "@/lib/format";
 import { ORIGINS } from "@/lib/links";
-import { inPiBrowser, unlockWithPi } from "@/lib/pi";
+import { authenticatePi, inPiBrowser, unlockWithPi } from "@/lib/pi";
 import type { AppCtx, OriginPoint } from "./context";
 
 /* ------------------------------------------------------------------ LANG */
@@ -132,7 +132,7 @@ export function PlaceSheet({
                 <Icon name="map" size={17} />
               </span>
               <span className="drtx">
-                <span className="nm">{pickBi(lang, o.label)}</span>
+                <span className="nm">{pickL(lang, o.label)}</span>
                 <span className="sb">
                   {o.lat.toFixed(3)}, {o.lng.toFixed(3)}
                 </span>
@@ -181,7 +181,7 @@ export function PlaceSheet({
                   <Flag code={d.country} /> {d.name[lang] || d.name.en}
                 </span>
                 <span className="sb">
-                  {t(`country.${d.country}` as const)} · {t(`home.${d.trip}` as const)} · {fmtWon(lang, d.transitFare)}~
+                  {t(`country.${d.country}` as const)} · {t(`home.${d.trip}` as const)} · {ctx.money(d.transitFare)}~
                 </span>
               </span>
               {dest.id === d.id ? <span className="rt">✓</span> : null}
@@ -328,16 +328,110 @@ export function PiSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; on
   );
 }
 
+/* ------------------------------------------------------------------ LOGIN */
+export function LoginSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; onClose: () => void }) {
+  const { t, account, setAccount } = ctx;
+  const [nick, setNick] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const hasPi = typeof window !== "undefined" && inPiBrowser();
+
+  async function loginWithPi() {
+    setBusy(true);
+    setFailed(false);
+    const r = await authenticatePi();
+    setBusy(false);
+    if (r.ok) {
+      setAccount({ uid: r.user.uid, username: r.user.username });
+      onClose();
+    } else if (r.reason !== "no_pi" && r.reason !== "cancel") {
+      setFailed(true);
+    }
+  }
+
+  function startPreview() {
+    const name = nick.trim().replace(/^@/, "");
+    if (!name) return;
+    setAccount({ uid: `demo:${name.toLowerCase()}`, username: name, demo: true });
+    setNick("");
+    onClose();
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title={t("pi.loginTitle")} className="loginsheet">
+      <div className="pihero loginhero">
+        <span className="bigpi">π</span>
+        {account ? (
+          <>
+            <div className="ti">@{account.username}</div>
+            <div className="ds">{account.demo ? t("pi.previewTag") : t("my.piLinked")}</div>
+          </>
+        ) : (
+          <div className="ds">{t("pi.loginDesc")}</div>
+        )}
+      </div>
+
+      {account ? (
+        <div className="stickyfoot">
+          <div className="pi-status ok">
+            <Icon name="check" size={12} /> {account.demo ? t("pi.previewTag") : t("pi.loggedIn")}
+          </div>
+          <button
+            className="btn block ghost"
+            type="button"
+            onClick={() => {
+              setAccount(null);
+              onClose();
+            }}
+          >
+            {t("pi.logout")}
+          </button>
+        </div>
+      ) : (
+        <div className="stickyfoot">
+          {hasPi ? (
+            <button className="btn primary block" type="button" onClick={loginWithPi} disabled={busy}>
+              <Icon name="user" size={15} />
+              {busy ? t("pi.loggingIn") : t("pi.login")}
+            </button>
+          ) : (
+            <>
+              <p className="loginnote">{t("pi.loginDemo")}</p>
+              <label className="nickfield">
+                <span>{t("pi.nick")}</span>
+                <input
+                  value={nick}
+                  onChange={(e) => setNick(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") startPreview();
+                  }}
+                  placeholder="uyeol"
+                  maxLength={16}
+                  autoComplete="off"
+                  aria-label={t("pi.nick")}
+                />
+              </label>
+              <button className="btn primary block" type="button" onClick={startPreview} disabled={!nick.trim()}>
+                {t("pi.previewStart")}
+              </button>
+            </>
+          )}
+          {failed ? <div className="pi-status warn">{t("pi.loginError")}</div> : null}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
 /* ----------------------------------------------------------------- STATUS */
 export function StatusSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; onClose: () => void }) {
-  const { t, lang, piKrw, piLive } = ctx;
-  const rate = Math.round(piKrw);
+  const { t, piKrw, piLive, piRateText, money } = ctx;
   return (
     <Sheet open={open} onClose={onClose} title={t("price.live")} className="statsheet">
       <div className="statbadge">
         <span className="picoin big">π</span>
         <div>
-          <div className="pival big">{t("price.onePi", { v: rate })}</div>
+          <div className="pival big">{t("price.onePi", { v: piRateText })}</div>
           <div className={`pisrc ${piLive ? "on" : ""}`}>
             <i className="plive" /> {piLive ? t("price.live") : t("price.ref")}
           </div>
@@ -345,7 +439,7 @@ export function StatusSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean
       </div>
       <div className="statrow">
         <span>1 π</span>
-        <b>≈ {fmtWon(lang, piKrw)}</b>
+        <b>≈ {money(piKrw)}</b>
       </div>
       <div className="statrow">
         <span>{t("price.live")}</span>

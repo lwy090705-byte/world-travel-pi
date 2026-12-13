@@ -104,12 +104,12 @@ export interface BudgetRow {
   value: string;
 }
 
-/** 예상 경비 — 항공(원화)과 현지 경비(현지 통화)를 나눠 실제 데이터로 계산 */
+/** 예상 경비 — 항공(원화 → 표시 통화)과 현지 경비(현지 통화)를 나눠 실제 데이터로 계산 */
 export function buildBudget(
   dest: Destination,
   t: TFn,
   fmtMoney: (lang: Lang, amount: number, cur: Destination["currency"]) => string,
-  fmtWon: (lang: Lang, amount: number) => string,
+  money: (krw: number) => string,
   lang: Lang
 ): { rows: BudgetRow[]; localTotal: string; air: string } {
   const n = nights(dest);
@@ -121,10 +121,10 @@ export function buildBudget(
   const local = Math.round((stay + meals) * 0.18);
   const total = stay + meals + local;
   return {
-    air: `${fmtWon(lang, dest.transitFare)}~`,
+    air: `${money(dest.transitFare)}~`,
     localTotal: fmtMoney(lang, total, dest.currency),
     rows: [
-      { key: "air", label: t("plan.airFare"), value: `${fmtWon(lang, dest.transitFare)}~` },
+      { key: "air", label: t("plan.airFare"), value: `${money(dest.transitFare)}~` },
       { key: "stay", label: t("plan.stayCost", { n: Math.max(1, n) }), value: fmtMoney(lang, stay, dest.currency) },
       { key: "food", label: t("plan.foodCost"), value: fmtMoney(lang, meals, dest.currency) },
       { key: "local", label: t("plan.localCost"), value: fmtMoney(lang, local, dest.currency) },

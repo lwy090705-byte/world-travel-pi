@@ -1,4 +1,15 @@
 import type { Destination, Food, Stay } from "./types";
+import type { Lang } from "./i18n";
+
+/** 출발지 이름 — 화면 언어별 표기 (12개국어) */
+export type OriginLabel = Partial<Record<Lang, string>> & { ko: string; en: string };
+export interface OriginPointBase {
+  id: string;
+  label: OriginLabel;
+  lat: number;
+  lng: number;
+  q?: string;
+}
 
 export interface LatLng {
   lat: number;
@@ -135,6 +146,42 @@ export function kakaoT(dest: Destination): string {
   return `kakaot://taxi?dest_lat=${dest.lat}&dest_lng=${dest.lng}&dest_name=${enc(dest.name.en)}`;
 }
 
+/* ---------- 검색한 장소(좌표만 있는 임의 장소) ---------- */
+
+export function kakaoNavPlace(place: { name?: string; lat?: number; lon?: number }): string {
+  if (place.lat != null && place.lon != null) {
+    return `https://map.kakao.com/link/to/${enc(place.name ?? "")},${place.lat},${place.lon}`;
+  }
+  return `https://map.kakao.com/?q=${enc(place.name ?? "")}`;
+}
+
+export function naverDrivePlace(
+  origin: LatLng & { q?: string },
+  place: { name?: string; lat?: number; lon?: number }
+): string {
+  if (place.lat != null && place.lon != null) {
+    return `https://map.naver.com/p/directions/${origin.lng},${origin.lat},${enc("출발")}/${place.lon},${place.lat},${enc(
+      place.name ?? "도착"
+    )}/-/car`;
+  }
+  return `https://map.naver.com/p/search/${enc(place.name ?? "")}`;
+}
+
+export function tmapRoutePlace(place: { name?: string; lat?: number; lon?: number }): string {
+  if (place.lat != null && place.lon != null) {
+    return `tmap://route?goalname=${enc(place.name ?? "")}&goalx=${place.lon}&goaly=${place.lat}`;
+  }
+  return `tmap://search?searchKeyword=${enc(place.name ?? "")}`;
+}
+
+export function naverSearchPlace(place: { name?: string }): string {
+  return `https://map.naver.com/p/search/${enc(place.name ?? "")}`;
+}
+
+export function kakaoSearchPlace(place: { name?: string }): string {
+  return `https://map.kakao.com/?q=${enc(place.name ?? "")}`;
+}
+
 export function uber(dest: Destination, origin: LatLng): string {
   return `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${origin.lat}&pickup[longitude]=${origin.lng}&dropoff[latitude]=${dest.lat}&dropoff[longitude]=${dest.lng}&dropoff[nickname]=${enc(dest.name.en)}`;
 }
@@ -181,9 +228,45 @@ export function foodLinks(dest: Destination, food: Food) {
   };
 }
 
-export const ORIGINS = [
-  { id: "suwon", label: { ko: "수원 인계동", en: "Suwon Ingye-dong" }, lat: 37.2635, lng: 127.0328 },
-  { id: "seoul", label: { ko: "서울역", en: "Seoul Station" }, lat: 37.5547, lng: 126.9707 },
-  { id: "icn", label: { ko: "인천공항", en: "Incheon Airport" }, lat: 37.4602, lng: 126.4407 },
-  { id: "gmp", label: { ko: "김포공항", en: "Gimpo Airport" }, lat: 37.5583, lng: 126.7906 },
+export const ORIGINS: OriginPointBase[] = [
+  {
+    id: "suwon",
+    label: {
+      ko: "수원 인계동", en: "Suwon Ingye-dong", ja: "水原・仁溪洞", zh: "水原 仁溪洞",
+      es: "Suwon Ingye-dong", fr: "Suwon Ingye-dong", de: "Suwon Ingye-dong", pt: "Suwon Ingye-dong",
+      vi: "Suwon Ingye-dong", th: "ซูออน อินกเยดง", id: "Suwon Ingye-dong", ru: "Сувон Ингье-дон",
+    },
+    lat: 37.2635,
+    lng: 127.0328,
+  },
+  {
+    id: "seoul",
+    label: {
+      ko: "서울역", en: "Seoul Station", ja: "ソウル駅", zh: "首尔站",
+      es: "Estación de Seúl", fr: "Gare de Séoul", de: "Seoul Station", pt: "Estação de Seul",
+      vi: "Ga Seoul", th: "สถานีโซล", id: "Stasiun Seoul", ru: "Сеул-стэйшн",
+    },
+    lat: 37.5547,
+    lng: 126.9707,
+  },
+  {
+    id: "icn",
+    label: {
+      ko: "인천공항", en: "Incheon Airport", ja: "仁川空港", zh: "仁川机场",
+      es: "Aeropuerto de Incheon", fr: "Aéroport d'Incheon", de: "Flughafen Incheon", pt: "Aeroporto de Incheon",
+      vi: "Sân bay Incheon", th: "สนามบินอินชอน", id: "Bandara Incheon", ru: "Аэропорт Инчхон",
+    },
+    lat: 37.4602,
+    lng: 126.4407,
+  },
+  {
+    id: "gmp",
+    label: {
+      ko: "김포공항", en: "Gimpo Airport", ja: "金浦空港", zh: "金浦机场",
+      es: "Aeropuerto de Gimpo", fr: "Aéroport de Gimpo", de: "Flughafen Gimpo", pt: "Aeroporto de Gimpo",
+      vi: "Sân bay Gimpo", th: "สนามบินกิมโป", id: "Bandara Gimpo", ru: "Аэропорт Кимпхо",
+    },
+    lat: 37.5583,
+    lng: 126.7906,
+  },
 ];

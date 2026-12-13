@@ -46,7 +46,8 @@ export type CurrencyCode =
   | "ZAR"
   | "TWD"
   | "SGD"
-  | "CNY";
+  | "CNY"
+  | "RUB";
 
 /** 홈 화면 대륙 필터 */
 export type Continent = "kr" | "asia" | "europe" | "na" | "sa" | "oceania" | "mea";

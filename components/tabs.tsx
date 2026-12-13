@@ -8,16 +8,16 @@ import { DESTINATIONS, exactDest as exactDestOf, getDest, matchDests, PREP_BY_CO
 import { FESTIVALS, festivalsFor } from "@/lib/data/festivals";
 import { prepWhyKey } from "@/lib/data/prep";
 import { buildBudget, buildItinerary, rideAppName, transitPass } from "@/lib/itinerary";
-import { fallbackPhoto, fareEstimateKrw, flightEstimateMin, haversineKm, needsFlight, prepForCc, rideApps, type Place, type RideApp } from "@/lib/place";
+import { fallbackPhoto, fareEstimateKrw, flightEstimateMin, driveEstimateMin, domesticFareKrw, haversineKm, isDomesticPlace, needsFlight, prepForCc, rideApps, type Place, type RideApp } from "@/lib/place";
 import {
   fmtDuration,
   fmtMoney,
   fmtNum,
   fmtPi,
-  fmtWon,
   minutesToHHMM,
   monthName,
   pickBi,
+  pickL,
 } from "@/lib/format";
 import {
   DIDI_LINK,
@@ -32,6 +32,11 @@ import {
   grabTransport,
   isGrabCountry,
   kakaoTPlace,
+  kakaoNavPlace,
+  kakaoSearchPlace,
+  naverDrivePlace,
+  naverSearchPlace,
+  tmapRoutePlace,
   uberPlace,
   googleDirText,
   googleDrive,
@@ -69,7 +74,7 @@ function chipLabel(t: AppCtx["t"], c: Continent | "all") {
 
 /* ------------------------------------------------------------------- HOME */
 export function HomeTab({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, dest, origin, openSheet, setDestId, openRoute, openCustomRoute, destDraft, piKrw } = ctx;
+  const { t, lang, dest, origin, originName, openSheet, setDestId, openRoute, openCustomRoute, destDraft, piKrw, money } = ctx;
   const [chip, setChip] = useState<Continent | "all">("all");
   const [expanded, setExpanded] = useState(false);
   const [month, setMonth] = useState(12);
@@ -90,7 +95,7 @@ export function HomeTab({ ctx }: { ctx: AppCtx }) {
     metaMode === "transit" ? fmtDuration(dest.transitMin, units) : fmtDuration(dest.driveMin, units);
   const metaFare =
     metaMode === "transit"
-      ? `${fmtWon(lang, dest.transitFare)}~`
+      ? `${money(dest.transitFare)}~`
       : metaMode === "drive"
         ? fmtMoney(lang, fuel + dest.toll, dest.currency)
         : `${fmtMoney(lang, taxi, dest.currency)}~`;
@@ -131,7 +136,7 @@ export function HomeTab({ ctx }: { ctx: AppCtx }) {
           <i className="live" />
           <b>{t("price.live")}</b>
           <span className="mroute">
-            {pickBi(lang, origin.label)} → {name}
+            {originName} → {name}
           </span>
         </span>
         <span className="mright">
@@ -292,7 +297,7 @@ function DestCard({
   month: number;
   onOpen: () => void;
 }) {
-  const { t, lang, piKrw } = ctx;
+  const { t, lang, piKrw, money } = ctx;
   const name = d.name[lang] || d.name.en;
   const units = { hour: t("common.hour"), min: t("common.min") };
   const dur = fmtDuration(d.kind === "overseas" ? d.flightMin ?? d.transitMin : d.transitMin, units);
@@ -315,7 +320,7 @@ function DestCard({
         </em>
       </span>
       <span className="dprice">
-        {fmtWon(lang, d.transitFare)}~<b>· ≈ {fmtPi(lang, d.transitFare, piKrw)}</b>
+        {money(d.transitFare)}~<b>· ≈ {fmtPi(lang, d.transitFare, piKrw)}</b>
       </span>
       <span className="darrow">
         <Icon name="chev" size={10} />
@@ -509,13 +514,13 @@ export function ExploreTab({ ctx }: { ctx: AppCtx }) {
 
 /* -------------------------------------------------------------------- PLAN */
 export function PlanTab({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, dest, checks, toggleCheck, resetChecks, piUnlocked, openSheet } = ctx;
+  const { t, lang, dest, checks, toggleCheck, resetChecks, piUnlocked, openSheet, money, points, pointsCost, spendPoints } = ctx;
   const done = dest.prep.filter((i) => checks[`${dest.country}:${i}`]).length;
   const total = dest.prep.length;
   const pct = total ? (done / total) * 100 : 0;
   const name = dest.name[lang] || dest.name.en;
   const plan = buildItinerary(dest, t, lang);
-  const budget = buildBudget(dest, t, fmtMoney, fmtWon, lang);
+  const budget = buildBudget(dest, t, fmtMoney, money, lang);
   const pass = transitPass(dest);
 
   return (
@@ -582,6 +587,31 @@ export function PlanTab({ ctx }: { ctx: AppCtx }) {
           </span>
         </span>
       </button>
+
+      {!piUnlocked ? (
+        <>
+          <div className="pointsplit">
+            <span>{t("plan.or")}</span>
+          </div>
+          <button
+            className="pointsrow"
+            type="button"
+            disabled={points < pointsCost}
+            onClick={() => spendPoints()}
+          >
+            <span className="picop">P</span>
+            <span className="prtx">
+              <b>{t("plan.pointsUnlock")}</b>
+              <small>
+                {points >= pointsCost ? `${points}P` : `${t("my.needPoints", { n: pointsCost - points })} · ${points}/${pointsCost}P`}
+              </small>
+            </span>
+            <span className="prgo">
+              {points >= pointsCost ? <Icon name="chev" size={10} /> : <Icon name="wallet" size={12} />}
+            </span>
+          </button>
+        </>
+      ) : null}
 
       <div className="sechead">
         <span className="shico gold">
@@ -668,7 +698,16 @@ export function PlanTab({ ctx }: { ctx: AppCtx }) {
 
 /* ---------------------------------------------------------------------- MY */
 export function MyTab({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, origin, dest, piKrw, piLive, openSheet, piUnlocked } = ctx;
+  const {
+    t, lang, origin, dest, piKrw, piLive, piRateText, openSheet, piUnlocked,
+    account, setAccount, openLogin, points, attendance, checkedInToday, checkIn,
+    pointsCost, spendPoints, savedPlans, checks, money,
+  } = ctx;
+
+  const total = dest.prep.length;
+  const done = dest.prep.filter((i) => checks[`${dest.country}:${i}`]).length;
+  const need = Math.max(0, pointsCost - points);
+  const pct = Math.min(100, Math.round((points / pointsCost) * 100));
 
   return (
     <div className="page">
@@ -679,7 +718,88 @@ export function MyTab({ ctx }: { ctx: AppCtx }) {
           </span>
           {t("my.title")}
         </div>
-        <div className="sub">{t("app.name")} · {t("app.tag")}</div>
+        <div className="sub">
+          {t("app.name")} · {t("app.tag")}
+        </div>
+      </div>
+
+      {/* 계정 카드 */}
+      <div className={`acctcard ${account ? "on" : ""}`}>
+        <span className={`acctav ${account ? "on" : ""}`}>{account ? "π" : <Icon name="user" size={17} />}</span>
+        <span className="acctinfo">
+          <b>{account ? `@${account.username}` : t("my.account")}</b>
+          <small>{account ? (account.demo ? t("pi.previewTag") : t("my.piLinked")) : t("my.guest")}</small>
+        </span>
+        {account ? (
+          <button className="mebtn" type="button" onClick={() => setAccount(null)}>
+            {t("pi.logout")}
+          </button>
+        ) : (
+          <button className="mebtn solid" type="button" onClick={openLogin}>
+            {t("pi.login")}
+          </button>
+        )}
+      </div>
+
+      {/* 포인트 · 출석 체크 */}
+      <div className="pointcard">
+        <div className="pointhead">
+          <span className="pl">
+            <Icon name="spark" size={11} /> {t("my.points")}
+          </span>
+          <span className="pv num">
+            {points}
+            <small>P</small>
+          </span>
+        </div>
+        <div className="pointbar">
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <div className="pointsub">
+          <span>{need > 0 ? t("my.needPoints", { n: need }) : t("my.usePoints")}</span>
+          <span className="streak">
+            {attendance.streak > 0 ? t("my.streak", { n: attendance.streak }) : t("my.streakNew")}
+          </span>
+        </div>
+        <button className={`attendbtn ${checkedInToday ? "done" : ""}`} type="button" onClick={checkIn} disabled={checkedInToday}>
+          <Icon name={checkedInToday ? "check" : "cal"} size={13} />
+          {checkedInToday ? t("my.attendDone") : t("my.attend")}
+        </button>
+        <p className="pointnote">{t("my.pointsNote")}</p>
+      </div>
+
+      {/* 프리미엄 상태 */}
+      <div className="statuscard">
+        <div className="statushead">{t("my.premium")}</div>
+        <div className="strow">
+          <span>{t("my.pi")}</span>
+          <b className={piUnlocked ? "on" : ""}>{piUnlocked ? t("my.unlocked") : t("my.freePlan")}</b>
+        </div>
+        <div className="strow">
+          <span>{t("my.savedPlans")}</span>
+          <b>{t("my.planUnit", { n: savedPlans })}</b>
+        </div>
+        <div className="strow">
+          <span>{t("my.packTitle")}</span>
+          <b>{t("my.packVal", { done, total })}</b>
+        </div>
+        {!piUnlocked ? (
+          <div className="unlockrow">
+            <button className="btn primary block" type="button" onClick={() => openSheet("pi")}>
+              <Icon name="wallet" size={13} /> {t("pi.price")} · {t("pi.unlock")}
+            </button>
+            <button className="btn block" type="button" disabled={points < pointsCost} onClick={() => spendPoints()}>
+              <Icon name="spark" size={13} /> {t("my.usePoints")} · {points}/{pointsCost}P
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="sechead sm">
+        <span className="shico blue">
+          <Icon name="info" size={12} />
+        </span>
+        <b className="shtitle sm">{t("my.settings")}</b>
       </div>
 
       <div className="merow">
@@ -688,7 +808,7 @@ export function MyTab({ ctx }: { ctx: AppCtx }) {
         </span>
         <span className="metx">
           <b>{t("my.origin")}</b>
-          <small>{pickBi(lang, origin.label)}</small>
+          <small>{ctx.originName}</small>
         </span>
         <button className="mebtn" type="button" onClick={() => openSheet("origin")}>
           {t("dest.change")}
@@ -711,26 +831,13 @@ export function MyTab({ ctx }: { ctx: AppCtx }) {
       </div>
 
       <div className="merow">
-        <span className="meico gold">π</span>
-        <span className="metx">
-          <b>{t("my.pi")}</b>
-          <small>
-            {piUnlocked ? t("pi.unlocked") : t("pi.unlock")} · {dest.name[lang] || dest.name.en}
-          </small>
-        </span>
-        <button className="mebtn" type="button" onClick={() => openSheet("pi")}>
-          {t("common.open")}
-        </button>
-      </div>
-
-      <div className="merow">
         <span className="meico">
           <Icon name="wallet" size={14} />
         </span>
         <span className="metx">
           <b>1 π</b>
           <small>
-            ≈ {fmtWon(lang, piKrw)} · {piLive ? t("price.live") : t("price.ref")}
+            ≈ {money(piKrw)} · {piLive ? t("price.live") : t("price.ref")}
           </small>
         </span>
         <button className="mebtn" type="button" onClick={() => openSheet("status")}>
@@ -751,8 +858,11 @@ export function MyTab({ ctx }: { ctx: AppCtx }) {
 
       <div className="aboutcard">
         <div className="ti">{t("my.about")}</div>
-        <p>{t("app.name")} · {t("app.tag")} · 12 languages</p>
+        <p>
+          {t("app.name")} · {t("app.tag")} · 12 languages
+        </p>
         <p className="tiny">{t("footer.note")}</p>
+        <p className="tiny">{piRateText}</p>
       </div>
     </div>
   );
@@ -774,10 +884,10 @@ export function RouteView({
   onBack: () => void;
   custom: Place | null;
 }) {
-  const { t, lang, origin, setDestId, openSheet } = ctx;
+  const { t, lang, origin, originName, setDestId, openSheet, money } = ctx;
   const units = { hour: t("common.hour"), min: t("common.min") };
   const name = custom ? custom.name : dest.name[lang] || dest.name.en;
-  const originLabel = pickBi(lang, origin.label);
+  const originLabel = originName;
   const overseas = dest.kind === "overseas";
   const totalKm = overseas ? directKm(origin, dest) : dest.driveKm;
   const hasKm = overseas || dest.driveKm > 0;
@@ -840,7 +950,7 @@ export function RouteView({
             </div>
             <div className="rstat">
               <span>{t("dest.fare")}</span>
-              <b className="num">{fmtWon(lang, dest.transitFare)}~</b>
+              <b className="num">{money(dest.transitFare)}~</b>
             </div>
           </div>
 
@@ -914,7 +1024,7 @@ function flightCodes(leg: { line?: { ko: string; en: string }; from: { ko: strin
 }
 
 function TransitRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
-  const { t, lang, origin } = ctx;
+  const { t, lang, origin, money } = ctx;
   const [filter, setFilter] = useState<"all" | "bus" | "subway" | "mixed">("all");
   const [now, setNow] = useState<Date | null>(null);
   const units = { hour: t("common.hour"), min: t("common.min") };
@@ -1019,7 +1129,7 @@ function TransitRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
           <div className="rfoot">
             <span className="fare num">
               <small>{t("transit.fare")}</small>
-              {fmtWon(lang, r.fare)}
+              {money(r.fare)}
             </span>
             <span className="arr num">{now ? t("transit.arriveAt", { time: minutesToHHMM(now, r.totalMin) }) : ""}</span>
             <a className="gobtn" href={googleTransit(dest, origin)} target="_blank" rel="noreferrer">
@@ -1081,7 +1191,7 @@ function NavGrid({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
 }
 
 function DriveRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
-  const { t, lang, origin } = ctx;
+  const { t, lang, origin, originName } = ctx;
   const overseas = dest.kind === "overseas";
   const ap = dest.airport;
   const km = dest.driveKm;
@@ -1204,7 +1314,7 @@ function DriveRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
         </span>
       </div>
       <p className="section-note">
-        {origin.q ? origin.q : pickBi(lang, origin.label)} → {dest.name[lang] || dest.name.en}
+        {origin.q ? origin.q : originName} → {dest.name[lang] || dest.name.en}
       </p>
     </>
   );
@@ -1282,22 +1392,25 @@ function PlaceRoute({
   mode: RouteMode;
   setMode: (m: RouteMode) => void;
 }) {
-  const { t, lang, origin, checks, toggleCheck } = ctx;
+  const { t, lang, origin, originName, checks, toggleCheck, money, moneyRange } = ctx;
   const units = { hour: t("common.hour"), min: t("common.min") };
   const cc = (place.cc ?? "").toLowerCase();
   const hasLL = typeof place.lat === "number" && typeof place.lon === "number";
   const km = hasLL ? haversineKm(origin, { lat: place.lat as number, lon: place.lon as number }) : 0;
-  const mins = flightEstimateMin(km);
+  /* 해외(항공) 구간인지 — 국내여도 300km가 넘으면 항공편 안내 */
+  const intl = needsFlight(cc, km);
+  /* 국내 이동(자동차·고속버스)으로 계산할지 — cc가 비어 있어도 300km 이내면 국내 */
+  const kr = isDomesticPlace(cc) || (!intl && hasLL);
+  const mins = kr ? driveEstimateMin(km) : flightEstimateMin(km);
   const fare = fareEstimateKrw(km);
-  const apps = rideApps(cc);
+  const domFare = kr ? domesticFareKrw(km) : null;
+  const apps: RideApp[] = kr ? ["kakao"] : rideApps(cc);
   const prep = prepForCc(cc, PREP_BY_COUNTRY) as PrepItemKey[];
   const done = prep.filter((i) => checks[`${cc}:${i}`]).length;
   const ota = otaSearchText(place.name);
-  const from = origin.q ?? pickBi(lang, origin.label);
+  const from = origin.q ?? originName;
   const placeCountry = place.country || t("search.worldwide");
-  const driveMin = km > 0 ? Math.round((km / 75) * 60) : 0;
-  /* 해외(또는 300km 초과)면 항공 구간·항공권 예약 버튼을 보여 준다 */
-  const intl = needsFlight(cc, km);
+  const driveMin = km > 0 ? driveEstimateMin(km) : 0;
   const depCode = departureAirport(origin.id);
   const hero = place.img || fallbackPhoto(cc);
 
@@ -1366,11 +1479,13 @@ function PlaceRoute({
         <div className="rstat">
           <span>{t("dest.min")}</span>
           <b className="num">{hasLL ? fmtDuration(mins, units) : "—"}</b>
-          {hasLL ? <em className="rsub">{t("place.flightEst")}</em> : null}
+          {hasLL ? <em className="rsub">{kr ? t("place.domesticEst") : t("place.flightEst")}</em> : null}
         </div>
         <div className="rstat">
           <span>{t("dest.fare")}</span>
-          <b className="num">{hasLL ? `${fmtWon(lang, fare)}~` : "—"}</b>
+          <b className="num">
+            {!hasLL ? "—" : domFare ? `${moneyRange(domFare.low, domFare.high)}` : `${money(fare)}~`}
+          </b>
         </div>
       </div>
 
@@ -1417,13 +1532,32 @@ function PlaceRoute({
             <span>
               <b>{t("route.freeTitle")}</b>
               <br />
-              {t("route.freeNote")}
+              {kr ? t("place.domesticTransit") : t("route.freeNote")}
             </span>
           </div>
-          <a className="googlebtn" href={googleDirPlace(origin, place, "transit")} target="_blank" rel="noreferrer">
-            <Icon name="map" size={15} />
-            {t("transit.google")}
-          </a>
+          {kr ? (
+            <div className="navgrid">
+              <a className="navtile" href={naverSearchPlace(place)} target="_blank" rel="noreferrer">
+                <span className="navlogo" style={{ background: "#03C75A", color: "#fff" }}>
+                  N
+                </span>
+                <span className="nm">네이버지도</span>
+                <span className="sub">{t("common.open")}</span>
+              </a>
+              <a className="navtile" href={kakaoSearchPlace(place)} target="_blank" rel="noreferrer">
+                <span className="navlogo" style={{ background: "#FEE500", color: "#191919" }}>
+                  K
+                </span>
+                <span className="nm">카카오맵</span>
+                <span className="sub">{t("common.open")}</span>
+              </a>
+            </div>
+          ) : (
+            <a className="googlebtn" href={googleDirPlace(origin, place, "transit")} target="_blank" rel="noreferrer">
+              <Icon name="map" size={15} />
+              {t("transit.google")}
+            </a>
+          )}
         </>
       ) : null}
 
@@ -1445,17 +1579,71 @@ function PlaceRoute({
                 <Icon name="clock" size={11} /> {t("drive.time")}
               </div>
               <div className="v num">{hasLL && km <= 1500 ? fmtDuration(driveMin, units) : "—"}</div>
-              <div className="s">{t("common.estimate")}</div>
+              <div className="s">{kr ? t("place.domesticEst") : t("common.estimate")}</div>
             </div>
           </div>
-          <div className="tipbox">
-            <Icon name="info" size={13} />
-            <span>{t("drive.rentalNote")}</span>
-          </div>
-          <a className="googlebtn" href={googleDirPlace(origin, place, "driving")} target="_blank" rel="noreferrer">
-            <Icon name="map" size={15} />
-            {t("transit.google")}
-          </a>
+          {kr ? (
+            <>
+              <div className="sechead sm">
+                <span className="shico blue">
+                  <Icon name="map" size={12} />
+                </span>
+                <b className="shtitle sm">{t("drive.nav")}</b>
+              </div>
+              <div className="navgrid">
+                <a className="navtile" href={kakaoNavPlace(place)} target="_blank" rel="noreferrer">
+                  <span className="navlogo" style={{ background: "#FEE500", color: "#191919" }}>
+                    K
+                  </span>
+                  <span className="nm">카카오내비</span>
+                  <span className="sub">{t("common.open")}</span>
+                </a>
+                <a className="navtile" href={naverDrivePlace(origin, place)} target="_blank" rel="noreferrer">
+                  <span className="navlogo" style={{ background: "#03C75A", color: "#fff" }}>
+                    N
+                  </span>
+                  <span className="nm">네이버지도</span>
+                  <span className="sub">{t("common.open")}</span>
+                </a>
+                <a className="navtile" href={tmapRoutePlace(place)} target="_blank" rel="noreferrer">
+                  <span className="navlogo" style={{ background: "#2A4EC7", color: "#fff" }}>
+                    T
+                  </span>
+                  <span className="nm">TMAP</span>
+                  <span className="sub">{t("common.open")}</span>
+                </a>
+                <a className="navtile" href={kakaoTPlace(place)} target="_blank" rel="noreferrer">
+                  <span className="navlogo" style={{ background: "#FFD400", color: "#191919" }}>
+                    T
+                  </span>
+                  <span className="nm">카카오 T</span>
+                  <span className="sub">{t("common.open")}</span>
+                </a>
+                <a className="navtile" href={googleDirPlace(origin, place, "driving")} target="_blank" rel="noreferrer">
+                  <span className="navlogo" style={{ background: "#4285F4", color: "#fff" }}>
+                    G
+                  </span>
+                  <span className="nm">Google Maps</span>
+                  <span className="sub">{t("common.open")}</span>
+                </a>
+              </div>
+              <div className="tipbox">
+                <Icon name="info" size={13} />
+                <span>{t("place.domesticNote")}</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="tipbox">
+                <Icon name="info" size={13} />
+                <span>{t("drive.rentalNote")}</span>
+              </div>
+              <a className="googlebtn" href={googleDirPlace(origin, place, "driving")} target="_blank" rel="noreferrer">
+                <Icon name="map" size={15} />
+                {t("transit.google")}
+              </a>
+            </>
+          )}
         </>
       ) : null}
 

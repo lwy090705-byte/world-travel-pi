@@ -7,12 +7,35 @@ type Price = {
   piUsd: number;
   usdKrw: number;
   piKrw: number;
+  /** 1 USD 기준 주요 통화 환율 (화면 언어별 현지 통화 표시용) */
+  rates: Record<string, number>;
   source: string;
   fetchedAt: string;
 };
 
 const FALLBACK_PI_USD = 0.0566;
 const FALLBACK_USD_KRW = 1325;
+const FALLBACK_RATES: Record<string, number> = {
+  KRW: 1325,
+  USD: 1,
+  JPY: 150,
+  CNY: 7.2,
+  EUR: 0.92,
+  THB: 34.5,
+  VND: 25400,
+  IDR: 15800,
+  RUB: 92,
+  GBP: 0.79,
+  AUD: 1.52,
+  CAD: 1.37,
+  SGD: 1.34,
+  TWD: 32,
+  AED: 3.67,
+};
+const FX_CODES = [
+  "KRW", "USD", "JPY", "CNY", "EUR", "THB", "VND", "IDR", "RUB",
+  "GBP", "AUD", "CAD", "SGD", "TWD", "AED",
+];
 const TTL = 5 * 60 * 1000;
 
 let cache: { at: number; data: Price } | null = null;
@@ -50,12 +73,22 @@ async function piUsd(): Promise<{ usd: number; source: string }> {
   return { usd: FALLBACK_PI_USD, source: "fallback" };
 }
 
-async function usdKrw(): Promise<{ krw: number; ok: boolean }> {
+async function fxRates(): Promise<{ krw: number; rates: Record<string, number>; ok: boolean }> {
   const fx = await getJson("https://open.er-api.com/v6/latest/USD");
-  const rates = fx && (fx.rates as Record<string, number> | undefined);
-  const v = rates ? Number(rates.KRW) : NaN;
-  if (Number.isFinite(v) && v > 0) return { krw: v, ok: true };
-  return { krw: FALLBACK_USD_KRW, ok: false };
+  const raw = fx && (fx.rates as Record<string, number> | undefined);
+  const rates: Record<string, number> = { ...FALLBACK_RATES };
+  let hits = 0;
+  if (raw) {
+    for (const code of FX_CODES) {
+      const v = Number(raw[code]);
+      if (Number.isFinite(v) && v > 0) {
+        rates[code] = v;
+        hits += 1;
+      }
+    }
+  }
+  const krw = Number(rates.KRW);
+  return { krw: Number.isFinite(krw) && krw > 0 ? krw : FALLBACK_USD_KRW, rates, ok: hits >= 5 };
 }
 
 export async function GET() {
@@ -63,13 +96,14 @@ export async function GET() {
     return NextResponse.json(cache.data, { headers: { "cache-control": "public, max-age=60" } });
   }
 
-  const [pi, fx] = await Promise.all([piUsd(), usdKrw()]);
+  const [pi, fx] = await Promise.all([piUsd(), fxRates()]);
   const piKrw = Math.round(pi.usd * fx.krw * 100) / 100;
   const data: Price = {
     ok: pi.source !== "fallback" && fx.ok,
     piUsd: pi.usd,
     usdKrw: fx.krw,
     piKrw,
+    rates: fx.rates,
     source: `${pi.source}${fx.ok ? "" : " · FX fallback"}`,
     fetchedAt: new Date().toISOString(),
   };

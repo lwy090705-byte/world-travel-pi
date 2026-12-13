@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "./Icons";
 import { ExploreTab, HomeTab, MyTab, PlanTab, RouteView } from "./tabs";
-import type { AppCtx, OriginPoint, RouteMode, SheetName, TabName } from "./context";
-import { LangSheet, PiSheet, PlaceSheet, PrepSheet, StatusSheet } from "./sheets";
+import type { AppCtx, OriginPoint, PiAccount, RouteMode, SheetName, TabName } from "./context";
+import { LangSheet, LoginSheet, PiSheet, PlaceSheet, PrepSheet, StatusSheet } from "./sheets";
 import { LANG_META, isLang, makeT, type Lang } from "@/lib/i18n";
 import { ORIGINS } from "@/lib/links";
 import { getDest } from "@/lib/data/destinations";
+import { fmtLocalMoney, fmtLocalRange, fmtPiRate, FX_FALLBACK, type Fx } from "@/lib/currency";
+import { pickL } from "@/lib/format";
 import type { Place } from "@/lib/place";
 import type { PrepItemKey } from "@/lib/types";
 
@@ -17,10 +19,16 @@ const LS = {
   origin: "wt_origin_v1",
   checks: "wt_checks_v1",
   pi: "wt_pi_v1",
+  user: "wt_user_v1",
+  ledger: "wt_ledger_v1",
 };
 
-const DEFAULT_ORIGIN: OriginPoint = { ...ORIGINS[0], label: { ko: "수원 인계동", en: "Suwon Ingye-dong" } };
+const DEFAULT_ORIGIN: OriginPoint = { ...ORIGINS[0] };
 const FALLBACK_PI_KRW = 75;
+const CHECKIN_POINTS = 20;
+const POINTS_COST = 50;
+
+type Ledger = Record<string, { points: number; last: string; streak: number }>;
 
 const TABS: { id: TabName; icon: "home" | "search" | "cal" | "user" }[] = [
   { id: "home", icon: "home" },
@@ -28,6 +36,42 @@ const TABS: { id: TabName; icon: "home" | "search" | "cal" | "user" }[] = [
   { id: "plan", icon: "cal" },
   { id: "my", icon: "user" },
 ];
+
+const dayStr = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const today = () => dayStr(new Date());
+
+const yesterday = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return dayStr(d);
+};
+
+/** 헤더의 π 로그인 / @username 버튼 */
+function AccountChip({ ctx, small = false }: { ctx: AppCtx; small?: boolean }) {
+  const { account, openLogin, setTab, t } = ctx;
+  const cls = `glass acct ${small ? "sm" : ""}`;
+  if (account) {
+    return (
+      <button
+        className={`${cls} on`}
+        type="button"
+        onClick={() => setTab("my")}
+        aria-label={t("my.account")}
+        title={account.username ? `@${account.username}` : t("pi.loggedIn")}
+      >
+        <i className="acctpi">π</i>
+        <span className="acctname">{account.username ? `@${account.username}` : t("pi.loggedIn")}</span>
+      </button>
+    );
+  }
+  return (
+    <button className={cls} type="button" onClick={openLogin} aria-label={t("pi.login")}>
+      <span className="acctname">{t("pi.loginShort")}</span>
+    </button>
+  );
+}
 
 export default function TravelApp() {
   const [lang, setLang] = useState<Lang>("ko");
@@ -45,6 +89,9 @@ export default function TravelApp() {
   const [destDraft, setDestDraft] = useState<string | null>(null);
   const [piKrw, setPiKrw] = useState(FALLBACK_PI_KRW);
   const [piLive, setPiLive] = useState(false);
+  const [fx, setFx] = useState<Fx>(FX_FALLBACK);
+  const [account, setAccountState] = useState<PiAccount | null>(null);
+  const [ledger, setLedger] = useState<Ledger>({});
   const scroller = useRef<HTMLDivElement | null>(null);
 
   /* load persisted state once */
@@ -60,6 +107,10 @@ export default function TravelApp() {
       if (c) setChecks(JSON.parse(c) as Record<string, boolean>);
       const p = localStorage.getItem(LS.pi);
       if (p) setPiMap(JSON.parse(p) as Record<string, boolean>);
+      const u = localStorage.getItem(LS.user);
+      if (u) setAccountState(JSON.parse(u) as PiAccount);
+      const lg = localStorage.getItem(LS.ledger);
+      if (lg) setLedger(JSON.parse(lg) as Ledger);
     } catch {
       /* storage may be unavailable in private mode */
     }
@@ -74,25 +125,29 @@ export default function TravelApp() {
       localStorage.setItem(LS.origin, JSON.stringify(origin));
       localStorage.setItem(LS.checks, JSON.stringify(checks));
       localStorage.setItem(LS.pi, JSON.stringify(piMap));
+      localStorage.setItem(LS.ledger, JSON.stringify(ledger));
+      if (account) localStorage.setItem(LS.user, JSON.stringify(account));
+      else localStorage.removeItem(LS.user);
     } catch {
       /* ignore quota errors */
     }
     document.documentElement.lang = lang;
     document.documentElement.dir = "ltr";
-  }, [hydrated, lang, destId, origin, checks, piMap]);
+  }, [hydrated, lang, destId, origin, checks, piMap, ledger, account]);
 
-  /* live π ⇄ KRW rate */
+  /* live π ⇄ KRW rate + FX rates for the 12 local currencies */
   useEffect(() => {
     let alive = true;
     fetch("/api/pi-price")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { piKrw?: number; ok?: boolean } | null) => {
+      .then((d: { piKrw?: number; usdKrw?: number; rates?: Record<string, number>; ok?: boolean } | null) => {
         if (!alive || !d) return;
         if (typeof d.piKrw === "number" && d.piKrw > 0) setPiKrw(d.piKrw);
         setPiLive(!!d.ok);
+        if (d.rates && typeof d.usdKrw === "number" && d.usdKrw > 0) setFx({ rates: d.rates, usdKrw: d.usdKrw });
       })
       .catch(() => {
-        /* fallback rate stays */
+        /* fallback rates stay */
       });
     return () => {
       alive = false;
@@ -102,7 +157,28 @@ export default function TravelApp() {
   const t = useMemo(() => makeT(lang), [lang]);
   const dest = getDest(destId);
 
+  const money = useCallback((krw: number) => fmtLocalMoney(lang, krw, fx), [lang, fx]);
+  const moneyRange = useCallback((low: number, high: number) => fmtLocalRange(lang, low, high, fx), [lang, fx]);
+  const piRateText = useMemo(() => fmtPiRate(lang, piKrw, fx), [lang, piKrw, fx]);
+
+  const originName = useMemo(
+    () => origin.q ?? (origin.id === "geo" ? t("home.current") : pickL(lang, origin.label)),
+    [origin, lang, t]
+  );
+
+  const setAccount = useCallback((a: PiAccount | null) => {
+    setAccountState(a);
+    if (!a) return;
+    /* 로그인 전에 모은 포인트는 새 계정으로 이어받는다 */
+    setLedger((prev) => {
+      const guest = prev.guest;
+      if (!guest || prev[a.uid]) return prev;
+      if (!guest.points && !guest.last) return prev;
+      return { ...prev, [a.uid]: guest, guest: { points: 0, last: "", streak: 0 } };
+    });
+  }, []);
   const openSheet = useCallback((s: SheetName) => setSheet(s), []);
+  const openLogin = useCallback(() => setSheet("login"), []);
   const toggleCheck = useCallback((country: string, item: PrepItemKey) => {
     setChecks((prev) => {
       const key = `${country}:${item}`;
@@ -111,6 +187,35 @@ export default function TravelApp() {
   }, []);
   const resetChecks = useCallback(() => setChecks({}), []);
   const unlockPi = useCallback(() => setPiMap((prev) => ({ ...prev, [destId]: true })), [destId]);
+
+  /* ---- 포인트: π 계정이 있으면 계정별, 없으면 guest 로 이 기기에 저장 ---- */
+  const ledgerKey = account?.uid ?? "guest";
+  const entry = ledger[ledgerKey] ?? { points: 0, last: "", streak: 0 };
+  const checkedInToday = entry.last === today();
+
+  const checkIn = useCallback(() => {
+    const now = today();
+    const yest = yesterday();
+    setLedger((prev) => {
+      const cur = prev[ledgerKey] ?? { points: 0, last: "", streak: 0 };
+      if (cur.last === now) return prev;
+      const streak = cur.last === yest ? cur.streak + 1 : 1;
+      return { ...prev, [ledgerKey]: { points: cur.points + CHECKIN_POINTS, last: now, streak } };
+    });
+  }, [ledgerKey]);
+
+  const spendPoints = useCallback(() => {
+    const cur = ledger[ledgerKey];
+    if (!cur || cur.points < POINTS_COST) return false;
+    setLedger((prev) => ({
+      ...prev,
+      [ledgerKey]: { ...(prev[ledgerKey] ?? { last: "", streak: 0 }), points: (prev[ledgerKey]?.points ?? 0) - POINTS_COST },
+    }));
+    setPiMap((prev) => ({ ...prev, [destId]: true }));
+    return true;
+  }, [ledger, ledgerKey, destId]);
+
+  const savedPlans = Object.values(piMap).filter(Boolean).length;
 
   const changeTab = (next: TabName) => {
     setTab(next);
@@ -153,7 +258,9 @@ export default function TravelApp() {
       fetch(`/api/places/search?q=${encodeURIComponent(q)}&lang=${lang}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { items?: Place[] } | null) => {
-          const hit = d?.items?.[0];
+          const items = d?.items ?? [];
+          const exact = items.find((i) => i.name.trim() === q);
+          const hit = exact ?? items[0];
           openPlace(hit ?? { id: `text:${q}`, name: q, src: "text" });
         })
         .catch(() => openPlace({ id: `text:${q}`, name: q, src: "text" }));
@@ -166,11 +273,15 @@ export default function TravelApp() {
     t,
     dest,
     origin,
+    originName,
     geoNote: geoOk ? t("home.geoOk") : t("home.geoDenied"),
     destDraft,
     setDestDraft,
     piKrw,
     piLive,
+    piRateText,
+    money,
+    moneyRange,
     setTab: changeTab,
     setDestId,
     openSheet,
@@ -187,6 +298,16 @@ export default function TravelApp() {
     openCustomRoute,
     openPlace,
     openPlaceQuery,
+    account,
+    setAccount,
+    openLogin,
+    savedPlans,
+    points: entry.points,
+    attendance: { last: entry.last, streak: entry.streak },
+    checkedInToday,
+    checkIn,
+    pointsCost: POINTS_COST,
+    spendPoints,
   };
 
   const title = t("hero.title");
@@ -218,25 +339,26 @@ export default function TravelApp() {
                     <div className="heroTop">
                       <span className="pibadge">
                         <i className="picoin">π</i>
-                        <span className="pival">{t("price.onePi", { v: Math.round(piKrw) })}</span>
+                        <span className="pival">{t("price.onePi", { v: piRateText })}</span>
                         <i className={`plive ${piLive ? "" : "dim"}`} />
                         <span className="plivetx">{piLive ? t("price.live") : t("price.ref")}</span>
                       </span>
-                      <button className="glass lang" type="button" onClick={() => setSheet("lang")} aria-label={t("lang.title")}>
-                        <Icon name="globe" size={12} />
-                        <span className="langtxt">
-                          {LANG_META[lang].name.length > 10 ? LANG_META[lang].code : LANG_META[lang].name}
-                        </span>
-                        <Icon name="down" size={9} />
-                      </button>
-                      <button
-                        className="glass bell"
-                        type="button"
-                        onClick={() => setSheet("status")}
-                        aria-label={t("price.live")}
-                      >
-                        <Icon name="bell" size={15} />
-                      </button>
+                      <span className="topright">
+                        <AccountChip ctx={ctx} />
+                        <button className="glass lang" type="button" onClick={() => setSheet("lang")} aria-label={t("lang.title")}>
+                          <Icon name="globe" size={12} />
+                          <span className="langtxt">{LANG_META[lang].code}</span>
+                          <Icon name="down" size={9} />
+                        </button>
+                        <button
+                          className="glass bell"
+                          type="button"
+                          onClick={() => setSheet("status")}
+                          aria-label={t("price.live")}
+                        >
+                          <Icon name="bell" size={15} />
+                        </button>
+                      </span>
                     </div>
                     <div className="titleblock">
                       <span className="title3d" style={{ fontSize: `${titleSize}px` }}>
@@ -277,10 +399,7 @@ export default function TravelApp() {
                       <b>{t("app.name")}</b>
                     </span>
                     <span className="slimright">
-                      <span className="pimin">
-                        <i>π</i>
-                        {t("price.onePi", { v: Math.round(piKrw) })}
-                      </span>
+                      <AccountChip ctx={ctx} small />
                       <button className="glass lang sm" type="button" onClick={() => setSheet("lang")} aria-label={t("lang.title")}>
                         <Icon name="globe" size={11} />
                         <span className="langtxt">{LANG_META[lang].code}</span>
@@ -328,6 +447,7 @@ export default function TravelApp() {
         <PrepSheet ctx={ctx} open={sheet === "prep"} onClose={() => setSheet(null)} />
         <PiSheet ctx={ctx} open={sheet === "pi"} onClose={() => setSheet(null)} />
         <StatusSheet ctx={ctx} open={sheet === "status"} onClose={() => setSheet(null)} />
+        <LoginSheet ctx={ctx} open={sheet === "login"} onClose={() => setSheet(null)} />
       </div>
     </div>
   );

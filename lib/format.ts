@@ -89,3 +89,8 @@ export function minutesToHHMM(base: Date, addMin: number): string {
 export function pickBi(lang: Lang, b: { ko: string; en: string }): string {
   return lang === "ko" ? b.ko : b.en;
 }
+
+/** 12개국어 이름 중 화면 언어를 고른다 (없으면 영어) */
+export function pickL(lang: Lang, l: Partial<Record<Lang, string>> & { ko: string; en: string }): string {
+  return l[lang] ?? l.en ?? l.ko;
+}

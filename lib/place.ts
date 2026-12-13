@@ -116,6 +116,25 @@ export function fareEstimateKrw(km: number): number {
   return Math.round((150000 + km * 95) / 10000) * 10000;
 }
 
+/** 국내(대한민국) 장소인지 */
+export function isDomesticPlace(cc?: string): boolean {
+  return (cc ?? "").toLowerCase() === "kr";
+}
+
+/** 국내 자동차·고속버스 예상 소요(분) — 평균 70km/h */
+export function driveEstimateMin(km: number): number {
+  if (km <= 0) return 0;
+  return Math.round((km / 70) * 60 / 5) * 5;
+}
+
+/** 국내 이동 예상 요금(원) 범위 — 고속버스·기차 하한, 자가용(주유+통행료) 상한 */
+export function domesticFareKrw(km: number): { low: number; high: number } {
+  if (km <= 0) return { low: 0, high: 0 };
+  const low = Math.round((1200 + km * 100) / 100) * 100;
+  const high = Math.round((1500 + km * 160) / 100) * 100;
+  return { low, high };
+}
+
 /** 지역별 호출 앱 */
 export type RideApp = "kakao" | "grab" | "didi" | "uber";
 
@@ -123,7 +142,7 @@ const GRAB_CC = ["th", "vn", "id", "sg", "my", "ph", "kh", "mm", "la", "bn"];
 
 export function rideApps(cc?: string): RideApp[] {
   const c = (cc ?? "").toLowerCase();
-  if (c === "kr") return ["kakao", "uber"];
+  if (c === "kr") return ["kakao"];
   if (GRAB_CC.includes(c)) return ["grab", "uber"];
   if (c === "cn" || c === "tw" || c === "hk" || c === "mo") return ["didi", "uber"];
   return ["uber"];

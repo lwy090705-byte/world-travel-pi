@@ -6,17 +6,17 @@ import { Flag } from "./ui";
 import { DESTINATIONS, exactDest as exactDestOf, matchDests } from "@/lib/data/destinations";
 import { DICTS, LANGS, type Key } from "@/lib/i18n";
 import { ORIGINS } from "@/lib/links";
-import { fmtWon, pickBi } from "@/lib/format";
+import { pickBi, pickL } from "@/lib/format";
 import { fallbackPhoto, type Place } from "@/lib/place";
 import type { AppCtx, OriginPoint } from "./context";
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "");
 
 export default function SearchCard({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, origin, dest, setOrigin, setDestId, openRoute, openCustomRoute, openSheet, setDestDraft, openPlace, openPlaceQuery } = ctx;
+  const { t, lang, origin, originName, dest, setOrigin, setDestId, openRoute, openCustomRoute, openSheet, setDestDraft, openPlace, openPlaceQuery, money } = ctx;
   const [hits, setHits] = useState<Place[]>([]);
   const [loading, setLoading] = useState(false);
-  const originText = origin.q ?? pickBi(lang, origin.label);
+  const originText = originName;
   const destText = dest.name[lang] || dest.name.en;
 
   const [open, setOpen] = useState<"from" | "to" | null>(null);
@@ -179,7 +179,7 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
     setOrigin({ id: `dest-${dest.id}`, label: { ko: dest.name.ko, en: dest.name.en }, lat: dest.lat, lng: dest.lng });
     const back = DESTINATIONS.find((d) => d.id === prev.id);
     if (back) setDestId(back.id);
-    else openCustomRoute(prev.q ?? pickBi(lang, prev.label));
+    else openCustomRoute(prev.q ?? (prev.id === "geo" ? t("home.current") : pickL(lang, prev.label)));
     setOpen(null);
   }
 
@@ -297,7 +297,7 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
                   <button key={o.id} type="button" className="acrow" onClick={() => applyFromOption(o)}>
                     <span className="acico">{o.id === "geo" ? <Icon name="pin" size={14} /> : <Icon name="map" size={14} />}</span>
                     <span className="actx">
-                      <b>{pickBi(lang, o.label)}</b>
+                      <b>{o.id === "geo" ? t("home.current") : pickL(lang, o.label)}</b>
                       <small>{o.id === "geo" ? t("home.nearby") : `${o.lat.toFixed(2)}, ${o.lng.toFixed(2)}`}</small>
                     </span>
                   </button>
@@ -324,7 +324,7 @@ export default function SearchCard({ ctx }: { ctx: AppCtx }) {
                         <Flag code={d.country} /> {d.name[lang] || d.name.en}
                       </b>
                       <small>
-                        {t(`country.${d.country}`)} · {t(`home.${d.trip}` as const)} · {fmtWon(lang, d.transitFare)}~
+                        {t(`country.${d.country}`)} · {t(`home.${d.trip}` as const)} · {money(d.transitFare)}~
                       </small>
                     </span>
                   </button>
