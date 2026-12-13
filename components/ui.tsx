@@ -47,14 +47,14 @@ export function Ring({ done, total, size = 44 }: { done: number; total: number; 
   const r = (size - 5) / 2;
   const c = 2 * Math.PI * r;
   return (
-    <div className="ring" style={{ width: size, height: size }}>
+    <div className="prep-ring" style={{ width: size, height: size }}>
       <svg width={size} height={size}>
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="#e8eefb" strokeWidth={4} fill="none" />
+        <circle cx={size / 2} cy={size / 2} r={r} stroke="#e4ecfa" strokeWidth={4} fill="none" />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
-          stroke="#1F62F5"
+          stroke="#1468EE"
           strokeWidth={4}
           fill="none"
           strokeLinecap="round"

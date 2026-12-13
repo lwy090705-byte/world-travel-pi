@@ -1,7 +1,7 @@
 import type { CountryId, PrepItemKey } from "../types";
 import type { Key } from "../i18n";
 
-export const PREP_WHY: Record<CountryId, Record<PrepItemKey, Key>> = {
+export const PREP_WHY: Record<CountryId, Partial<Record<PrepItemKey, Key>>> = {
   kr: {
     idCard: "why.idCard",
     transitCard: "why.transitCard",
@@ -170,4 +170,45 @@ export const PREP_WHY: Record<CountryId, Record<PrepItemKey, Key>> = {
     sunscreen: "why.sunscreen",
     hat: "why.hat",
   },
+  au: {
+    passport: "why.passport",
+    adapter: "why.au.adapter",
+    insurance: "why.insurance",
+    esim: "why.esim",
+    sunscreen: "why.sunscreen",
+    hat: "why.hat",
+    cash: "why.cash",
+    medicine: "why.medicine",
+  },
+  ae: {
+    passport: "why.passport",
+    adapter: "why.ae.adapter",
+    insurance: "why.insurance",
+    esim: "why.esim",
+    cash: "why.cash",
+    sunscreen: "why.sunscreen",
+    medicine: "why.medicine",
+  },
+  eg: {
+    passport: "why.passport",
+    adapter: "why.eg.adapter",
+    insurance: "why.insurance",
+    cash: "why.cash",
+    sunscreen: "why.sunscreen",
+    medicine: "why.medicine",
+  },
+  br: {
+    passport: "why.passport",
+    adapter: "why.br.adapter",
+    insurance: "why.insurance",
+    esim: "why.esim",
+    mosquito: "why.mosquito",
+    cash: "why.cash",
+    medicine: "why.medicine",
+  },
 };
+
+/** 국가별 준비물 설명 키 (없으면 공통 설명) */
+export function prepWhyKey(country: CountryId, item: PrepItemKey): Key {
+  return PREP_WHY[country]?.[item] ?? "why.generic";
+}

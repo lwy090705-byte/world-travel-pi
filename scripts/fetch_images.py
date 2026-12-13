@@ -83,6 +83,25 @@ JOBS = {
     "food-danang-2": ("pho bo", 460, 340, ["map", "diagram"]),
     "food-danang-3": ("grilled seafood Vietnam", 460, 340, ["map", "diagram"]),
     "food-danang-4": ("Vietnamese coffee", 460, 340, ["map", "diagram"]),
+    # new continents (Oceania / Middle East-Africa / South America)
+    "dest-sydney": ("Sydney Opera House Circular Quay", 1000, 620, ["map", "diagram", "plan"]),
+    "dest-goldcoast": ("Gold Coast Queensland beach skyline", 1000, 620, ["map", "diagram"]),
+    "dest-dubai": ("Dubai skyline Burj Khalifa", 1000, 620, ["map", "diagram"]),
+    "dest-cairo": ("Great Pyramids Giza", 1000, 620, ["map", "diagram"]),
+    "dest-rio": ("Rio de Janeiro Sugarloaf Mountain", 1000, 620, ["map", "diagram"]),
+    "dest-saopaulo": ("Sao Paulo skyline", 1000, 620, ["map", "diagram"]),
+    "food-sydney-1": ("meat pie pastry", 460, 340, ["map", "diagram"]),
+    "food-sydney-2": ("barramundi fillet", 460, 340, ["map", "diagram"]),
+    "food-sydney-3": ("flat white coffee cup", 460, 340, ["map", "diagram"]),
+    "food-dubai-1": ("shawarma sandwich", 460, 340, ["map", "diagram"]),
+    "food-dubai-2": ("hummus plate", 460, 340, ["map", "diagram"]),
+    "food-dubai-3": ("Arabic mezze", 460, 340, ["map", "diagram"]),
+    "food-cairo-1": ("koshari", 460, 340, ["map", "diagram"]),
+    "food-cairo-2": ("falafel", 460, 340, ["map", "diagram"]),
+    "food-cairo-3": ("mint tea glass", 460, 340, ["map", "diagram"]),
+    "food-rio-1": ("feijoada", 460, 340, ["map", "diagram"]),
+    "food-rio-2": ("pao de queijo", 460, 340, ["map", "diagram"]),
+    "food-rio-3": ("acai bowl", 460, 340, ["map", "diagram"]),
 }
 
 LOCAL = {
@@ -185,6 +204,13 @@ def main():
     from PIL import Image
 
     credits = {}
+    cpath = os.path.join(OUT, "credits.json")
+    if os.path.exists(cpath):
+        try:
+            with open(cpath) as f:
+                credits = json.load(f)
+        except Exception:  # noqa: BLE001
+            credits = {}
     missing = []
     for key, (term, w, h, reject) in JOBS.items():
         dst = os.path.join(OUT, key + ".webp")

@@ -1,213 +1,818 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Icon from "./Icons";
-import { CheckRow, Flag, Ring, SectionHead } from "./ui";
+import SearchCard from "./search";
+import { CheckRow, Flag, Ring } from "./ui";
 import { DESTINATIONS, getDest } from "@/lib/data/destinations";
-import { DOMESTIC_PICKS, OVERSEAS_PICKS } from "@/lib/data/picks";
-import { fmtDuration, fmtMoney, fmtNum, minutesToHHMM, pickBi } from "@/lib/format";
+import { FESTIVALS, festivalsFor } from "@/lib/data/festivals";
+import { prepWhyKey } from "@/lib/data/prep";
+import {
+  fmtDuration,
+  fmtMoney,
+  fmtNum,
+  fmtPi,
+  fmtWon,
+  minutesToHHMM,
+  monthName,
+  pickBi,
+} from "@/lib/format";
 import {
   foodLinks,
+  googleDirText,
   googleDrive,
+  googleSearchText,
   googleTransit,
   kakaoNav,
   kakaoT,
   naverDrive,
   otaLinks,
+  otaSearchText,
   tmapRoute,
   uber,
+  uberText,
 } from "@/lib/links";
-import type { TFn } from "@/lib/i18n";
-import type { Destination, PrepItemKey } from "@/lib/types";
-import type { AppCtx, SheetName, TabName } from "./context";
+import { LANG_META } from "@/lib/i18n";
+import type { Continent, Destination } from "@/lib/types";
+import type { AppCtx, RouteMode } from "./context";
 
-/* ------------------------------------------------------------------ HOME */
+/* --------------------------------------------------------------- popular */
+const POPULAR = [
+  "jeju",
+  "gangneung",
+  "tokyo",
+  "paris",
+  "dubai",
+  "sydney",
+  "rio",
+  "osaka",
+  "busan",
+  "london",
+  "newyork",
+  "cairo",
+  "goldcoast",
+  "saopaulo",
+  "gyeongju",
+  "bangkok",
+  "danang",
+];
+
+const CHIPS: (Continent | "all")[] = ["all", "kr", "asia", "europe", "na", "sa", "oceania", "mea"];
+
+function chipLabel(t: AppCtx["t"], c: Continent | "all") {
+  return c === "all" ? t("chip.all") : t(`chip.${c}` as const);
+}
+
+/* ------------------------------------------------------------------- HOME */
 export function HomeTab({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, dest, origin, geoNote, openSheet, setDestId, checks } = ctx;
-  const done = dest.prep.filter((i) => checks[`${dest.country}:${i}`]).length;
-  const pickName = (d: Destination) => d.name[lang] || d.name.en;
-  const chips = ["gangneung", "busan", "jeju", "tokyo"];
+  const { t, lang, dest, origin, openSheet, setDestId, openRoute, piKrw } = ctx;
+  const [chip, setChip] = useState<Continent | "all">("all");
+  const [expanded, setExpanded] = useState(false);
+  const [month, setMonth] = useState(12);
+  const [metaMode, setMetaMode] = useState<RouteMode>("transit");
+
+  useEffect(() => {
+    setMonth(new Date().getMonth() + 1);
+  }, []);
+
+  const units = { hour: t("common.hour"), min: t("common.min") };
+  const name = dest.name[lang] || dest.name.en;
+  const fuel = Math.round((dest.driveKm / 13) * dest.fuelPerL);
+  const taxi = Math.round(dest.taxiBase + dest.driveKm * dest.taxiPerKm);
+
+  const modeLabel =
+    metaMode === "transit" ? t("meta.mode.transit") : metaMode === "drive" ? t("meta.mode.drive") : t("meta.mode.taxi");
+  const metaDur =
+    metaMode === "transit" ? fmtDuration(dest.transitMin, units) : fmtDuration(dest.driveMin, units);
+  const metaFare =
+    metaMode === "transit"
+      ? `${fmtWon(lang, dest.transitFare)}~`
+      : metaMode === "drive"
+        ? fmtMoney(lang, fuel + dest.toll, dest.currency)
+        : `${fmtMoney(lang, taxi, dest.currency)}~`;
+
+  const popular = POPULAR.map((id) => getDest(id));
+  const list = chip === "all" ? popular : popular.filter((d) => d.continent === chip);
+  const shown = expanded ? list : list.slice(0, 4);
+  const fests = festivalsFor(month);
+  void piKrw;
 
   return (
-    <>
-      <div className="searchcard">
-        <div className="searchrows">
-          <button className="searchrow" onClick={() => openSheet("origin")} type="button">
-            <span className="dotm a" />
-            <span className="sfield">
-              <span className="slabel">{t("home.from")}</span>
-              <span className="sval">{pickBi(lang, origin.label)}</span>
-            </span>
+    <div className="homeBody">
+      <SearchCard ctx={ctx} />
+
+      <button className="cta" type="button" onClick={() => openRoute(dest.id, metaMode)}>
+        <span className="ctaico">
+          <Icon name="plane" size={17} />
+        </span>
+        <span className="ctalbl">{t("cta.route")}</span>
+        <span className="ctachev">
+          <Icon name="chev" size={10} />
+        </span>
+      </button>
+
+      <div className="meta">
+        <span className="mleft">
+          <i className="live" />
+          <b>{t("price.live")}</b>
+          <span className="mroute">
+            {pickBi(lang, origin.label)} → {name}
+          </span>
+        </span>
+        <span className="mright">
+          <button
+            className="mode"
+            type="button"
+            onClick={() =>
+              setMetaMode((m) => (m === "transit" ? "drive" : m === "drive" ? "taxi" : "transit"))
+            }
+          >
+            {modeLabel}
+            <i />
           </button>
-          <div className="sdiv" />
-          <button className="searchrow" onClick={() => openSheet("dest")} type="button">
-            <span className="dotm b" />
-            <span className="sfield">
-              <span className="slabel">{t("home.to")}</span>
-              <span className="sval">{pickName(dest)}</span>
-            </span>
+          <span className="mdot">·</span>
+          <span>{metaDur}</span>
+          <span className="mdot">·</span>
+          <b>{metaFare}</b>
+        </span>
+      </div>
+
+      <div className="chips" role="tablist" aria-label={t("explore.title")}>
+        {CHIPS.map((c) => (
+          <button
+            key={c}
+            className={`chip ${chip === c ? "on" : ""}`}
+            type="button"
+            role="tab"
+            aria-selected={chip === c}
+            onClick={() => {
+              setChip(c);
+              setExpanded(false);
+            }}
+          >
+            {c === "all" ? <Icon name="globe" size={11} /> : null}
+            {chipLabel(t, c)}
           </button>
+        ))}
+      </div>
+
+      <div className="sechead">
+        <span className="shico">
+          <Icon name="plane" size={12} />
+        </span>
+        <b className="shtitle">{t("home.popular")}</b>
+        <span className="pipill">
+          <i>π</i> {t("home.premium")}
+        </span>
+        <button className="shmore" type="button" onClick={() => setExpanded((v) => !v)}>
+          {expanded ? t("home.collapse") : t("common.more")} <Icon name="chev" size={8} />
+        </button>
+      </div>
+
+      {shown.length === 0 ? (
+        <p className="emptyline">{t("home.emptyContinent")}</p>
+      ) : (
+        <div className="grid">
+          {shown.map((d) => (
+            <DestCard
+              key={d.id}
+              d={d}
+              ctx={ctx}
+              month={month}
+              onOpen={() => {
+                setDestId(d.id);
+                openRoute(d.id);
+              }}
+            />
+          ))}
         </div>
-        <button className="swapbtn" onClick={() => openSheet("origin")} aria-label={t("home.pickOrigin")} type="button">
-          <Icon name="swap" size={16} />
-        </button>
-      </div>
+      )}
 
-      <div className="below-search">
-        <span className="locnote">
-          <Icon name="pin" size={11} />
-          {geoNote || t("home.geoOk")}
+      <div className="ehead">
+        <span className="eico">
+          <Icon name="cal" size={12} />
         </span>
-        <button className="more" onClick={() => openSheet("dest")} type="button">
-          {t("home.seeAll")} <Icon name="chev" size={9} />
-        </button>
-      </div>
-
-      <div className="chips" style={{ marginTop: 8 }}>
-        <button className="chip" onClick={() => openSheet("origin")} type="button">
-          <Icon name="pin" size={11} />
-          {t("home.nearby")}
-        </button>
-        {chips.map((id) => (
-          <button
-            key={id}
-            className={`chip ${dest.id === id ? "on" : ""}`}
-            onClick={() => setDestId(id)}
-            type="button"
+        <b>{t("home.events")}</b>
+        <span className="emonth">
+          <select
+            value={month}
+            onChange={(e) => setMonth(Number(e.target.value))}
+            aria-label={t("home.events")}
           >
-            {getDest(id).name[lang] || getDest(id).name.en}
-          </button>
-        ))}
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+              <option key={m} value={m}>
+                {monthName(lang, m)}
+              </option>
+            ))}
+          </select>
+          <Icon name="down" size={8} />
+        </span>
       </div>
 
-      <SectionHead title={t("home.domestic")} action={t("home.seeAll")} onAction={() => openSheet("dest")} />
+      {fests.length === 0 ? (
+        <p className="emptyline">{t("home.emptyContinent")}</p>
+      ) : (
+        <div className="estrip">
+          {fests.map((f) => {
+            const span =
+              f.months.length > 1
+                ? `${monthName(lang, f.months[0])} – ${monthName(lang, f.months[f.months.length - 1])}`
+                : monthName(lang, f.months[0]);
+            return (
+              <button
+                key={f.id}
+                className="ev"
+                type="button"
+                onClick={() => {
+                  setDestId(f.destId);
+                  openRoute(f.destId);
+                }}
+              >
+                <img className="evimg" src={f.image} alt="" loading="lazy" />
+                <span className="evtx">
+                  <span className="evc">{t(`country.${f.country}` as const)}</span>
+                  <b>{f.title[lang] || f.title.en}</b>
+                  <span className="evd">{span}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      <div className="dcards">
-        {DOMESTIC_PICKS.map((d) => (
-          <button
-            key={d.id}
-            className="dcard"
-            onClick={() => {
-              setDestId(d.id);
-              openSheet("destinfo");
-            }}
-            type="button"
-          >
-            <img src={d.image} alt={pickName(d)} loading="lazy" />
-            <span className="shade" />
-            <span className="geo">
-              <Icon name="clock" size={9} />
-              {t(`home.${d.trip}` as const)}
-            </span>
-            <span className="tx">
-              <span className="nm">{pickName(d)}</span>
-              <span className="mt">
-                <b>{fmtDuration(d.transitMin, { hour: t("common.hour"), min: t("common.min") })}</b> ·{" "}
-                {fmtMoney(lang, d.transitFare, "KRW")}~
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <SectionHead title={t("home.overseas")} action={t("home.flightRoute")} onAction={() => openSheet("dest")} />
-
-      <button
-        className="ocard"
-        onClick={() => {
-          setDestId("tokyo");
-          openSheet("destinfo");
-        }}
-        type="button"
-      >
-        <img src={getDest("tokyo").image} alt={pickName(getDest("tokyo"))} loading="lazy" />
-        <span className="shade" />
-        <span className="badge">{t("home.noVisa")}</span>
-        <span className="bd">
-          <span className="k">
-            {t("country.jp")} · {pickName(getDest("tokyo"))}
-          </span>
-          <span className="nm">{fmtDuration(getDest("tokyo").flightMin ?? 0, { hour: t("common.hour"), min: t("common.min") })}</span>
-          <span className="mt">
-            <Icon name="plane" size={10} />
-            <span className="txt">{t("home.flightRoute")}</span>
-            <span className="price num">{fmtMoney(lang, getDest("tokyo").transitFare, "KRW")}~</span>
-          </span>
-        </span>
-      </button>
-
-      <div className="overseas-grid" style={{ marginTop: 9 }}>
-        {OVERSEAS_PICKS.map((d) => (
-          <button
-            key={d.id}
-            className="ovcard"
-            onClick={() => {
-              setDestId(d.id);
-              openSheet("destinfo");
-            }}
-            type="button"
-          >
-            <img src={d.image} alt={pickName(d)} loading="lazy" />
-            <span className="shade" />
-            <span className="flag"><Flag code={d.country} /></span>
-            <span className="bd">
-              <span className="nm">{pickName(d)}</span>
-              <span className="mt">
-                {fmtDuration(d.flightMin ?? 0, { hour: t("common.hour"), min: t("common.min") })} ·{" "}
-                {fmtMoney(lang, d.transitFare, "KRW")}~
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <button className="piband" onClick={() => openSheet("pi")} type="button">
-        <span className="pi-mark">π</span>
-        <span className="kick">
-          <Icon name="spark" size={11} /> {t("pi.kick")}
-        </span>
-        <span className="ti">{t("pi.title")}</span>
-        <span className="ds">{t("pi.desc")}</span>
-        <span className="foot">
-          <span className="price num">
-            {t("pi.price")} <small>{t("pi.priceNote")}</small>
-          </span>
-          <span className="go">
-            {t("pi.unlock")} <Icon name="chev" size={9} />
-          </span>
-        </span>
-      </button>
-
-      <button className="prepcard card" onClick={() => openSheet("prep")} type="button">
-        <Ring done={done} total={dest.prep.length} />
-        <span style={{ minWidth: 0, textAlign: "left" }}>
+      <button className="prepcard" type="button" onClick={() => openSheet("prep")}>
+        <Ring done={dest.prep.filter((i) => ctx.checks[`${dest.country}:${i}`]).length} total={dest.prep.length} />
+        <span className="preptx">
           <span className="ti">
             {t("prep.title")} · {t(`country.${dest.country}`)}
           </span>
-          <span className="ds">{t("prep.progress", { done, total: dest.prep.length })}</span>
+          <span className="ds">
+            {t("prep.progress", {
+              done: dest.prep.filter((i) => ctx.checks[`${dest.country}:${i}`]).length,
+              total: dest.prep.length,
+            })}
+          </span>
         </span>
-        <Icon name="chev" size={14} className="chev" />
+        <Icon name="chev" size={13} className="chev" />
       </button>
 
       <p className="datanote">
         {t("footer.note")}{" "}
-        <a href="/credits" style={{ textDecoration: "underline" }}>
-          Credits
-        </a>
+        <a href="/credits">Credits</a>
       </p>
-    </>
+    </div>
   );
 }
 
-/* ---------------------------------------------------------------- TRANSIT */
-export function TransitTab({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, dest, origin, openSheet } = ctx;
+/* -------------------------------------------------------------- destination card */
+function DestCard({
+  d,
+  ctx,
+  month,
+  onOpen,
+}: {
+  d: Destination;
+  ctx: AppCtx;
+  month: number;
+  onOpen: () => void;
+}) {
+  const { t, lang, piKrw } = ctx;
+  const name = d.name[lang] || d.name.en;
+  const units = { hour: t("common.hour"), min: t("common.min") };
+  const dur = fmtDuration(d.kind === "overseas" ? d.flightMin ?? d.transitMin : d.transitMin, units);
+  const fest = FESTIVALS.find((f) => f.destId === d.id && f.months.includes(month));
+
+  return (
+    <button className="dcard" type="button" onClick={onOpen}>
+      <img className="dp" src={d.image} alt={name} loading="lazy" />
+      <span className="dshade" />
+      <span className="dtop">
+        <Flag code={d.country} />
+        <b>{t(`country.${d.country}` as const)}</b>
+      </span>
+      {fest ? <span className="evchip">{t("home.festivalChip", { month: monthName(lang, month) })}</span> : null}
+      <span className="dname">
+        {name}
+        <em>
+          {dur}
+          {d.kind === "overseas" ? ` ${t("dest.flight")}` : ""}
+        </em>
+      </span>
+      <span className="dprice">
+        {fmtWon(lang, d.transitFare)}~<b>· ≈ {fmtPi(lang, d.transitFare, piKrw)}</b>
+      </span>
+      <span className="darrow">
+        <Icon name="chev" size={10} />
+      </span>
+    </button>
+  );
+}
+
+/* ----------------------------------------------------------------- EXPLORE */
+export function ExploreTab({ ctx }: { ctx: AppCtx }) {
+  const { t, lang, dest, setDestId, openRoute } = ctx;
+  const [chip, setChip] = useState<Continent | "all">("all");
+  const list = chip === "all" ? POPULAR.map((id) => getDest(id)) : DESTINATIONS.filter((d) => d.continent === chip);
+  const name = (d: Destination) => d.name[lang] || d.name.en;
+
+  return (
+    <div className="page">
+      <div className="pagehead">
+        <div className="ti">
+          <span className="pico">
+            <Icon name="globe" size={15} />
+          </span>
+          {t("explore.title")}
+        </div>
+        <div className="sub">{t("explore.sub")}</div>
+      </div>
+
+      <div className="chips" role="tablist" aria-label={t("explore.title")}>
+        {CHIPS.map((c) => (
+          <button
+            key={c}
+            className={`chip ${chip === c ? "on" : ""}`}
+            type="button"
+            role="tab"
+            aria-selected={chip === c}
+            onClick={() => setChip(c)}
+          >
+            {c === "all" ? <Icon name="globe" size={11} /> : null}
+            {chipLabel(t, c)}
+          </button>
+        ))}
+      </div>
+
+      <div className="sechead">
+        <span className="shico">
+          <Icon name="plane" size={12} />
+        </span>
+        <b className="shtitle">{chip === "all" ? t("explore.all") : chipLabel(t, chip)}</b>
+        <span className="shcount">{t("explore.count", { n: list.length })}</span>
+      </div>
+
+      {list.length === 0 ? (
+        <p className="emptyline">{t("home.emptyContinent")}</p>
+      ) : (
+        <div className="grid wide">
+          {list.map((d) => (
+            <DestCard
+              key={d.id}
+              d={d}
+              ctx={ctx}
+              month={0}
+              onOpen={() => {
+                setDestId(d.id);
+                openRoute(d.id);
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="deststrip">
+        {DESTINATIONS.map((d) => (
+          <button
+            key={d.id}
+            className={`destchip ${d.id === dest.id ? "on" : ""}`}
+            onClick={() => setDestId(d.id)}
+            type="button"
+          >
+            <Flag code={d.country} />
+            {name(d)}
+          </button>
+        ))}
+      </div>
+
+      <div className="sechead">
+        <span className="shico blue">
+          <Icon name="bed" size={12} />
+        </span>
+        <b className="shtitle">
+          {t("stay.stays")} · {name(dest)}
+        </b>
+        <span className="shcount">{`${dest.stays.length}`}</span>
+      </div>
+
+      <div className="staylist">
+        {dest.stays.map((s) => {
+          const links = otaLinks(dest, s);
+          const off = s.was ? Math.round((1 - s.price / s.was) * 100) : 0;
+          return (
+            <div className="staycard" key={s.id}>
+              <div className="staytop">
+                <img className="stayimg" src={s.image} alt={pickBi(lang, s.name)} loading="lazy" />
+                <div className="stayinfo">
+                  <div className="stayname">{pickBi(lang, s.name)}</div>
+                  <div className="staysub">
+                    {t(`area.${s.area}` as const)} · {s.stars}★ · <Icon name="star" size={8} /> {s.rating.toFixed(1)}
+                  </div>
+                  <div className="staymeta">
+                    {t("common.reviews")} {fmtNum(lang, s.reviews)} · {t("common.taxIncluded")}
+                  </div>
+                  <div className="stayprice">
+                    <span className="now num">
+                      {fmtMoney(lang, s.price, dest.currency)}
+                      <small>/{t("common.perNight")}</small>
+                    </span>
+                    {s.was ? (
+                      <>
+                        <span className="was num">{fmtMoney(lang, s.was, dest.currency)}</span>
+                        <span className="off">-{off}%</span>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+              <div className="otas">
+                <a className="ota best" href={links.agoda} target="_blank" rel="noreferrer">
+                  {t("stay.ota.agoda")}
+                </a>
+                <a className="ota" href={links.booking} target="_blank" rel="noreferrer">
+                  {t("stay.ota.booking")}
+                </a>
+                <a className="ota" href={links.yanolja} target="_blank" rel="noreferrer">
+                  {t("stay.ota.yanolja")}
+                </a>
+                <a className="ota" href={links.yeogi} target="_blank" rel="noreferrer">
+                  {t("stay.ota.yeogi")}
+                </a>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="section-note">{t("stay.note")}</p>
+
+      <div className="sechead">
+        <span className="shico gold">
+          <Icon name="food" size={12} />
+        </span>
+        <b className="shtitle">{t("stay.foods")}</b>
+        <span className="shcount">{`${dest.foods.length}`}</span>
+      </div>
+
+      <div className="foodlist">
+        {dest.foods.map((f) => {
+          const links = foodLinks(dest, f);
+          return (
+            <div className="foodcard" key={f.id}>
+              <img className="foodimg" src={f.image} alt={pickBi(lang, f.name)} loading="lazy" />
+              <div className="foodinfo">
+                <div className="foodname">
+                  <span className="nm">{pickBi(lang, f.name)}</span>
+                  <span className="star">
+                    <Icon name="star" size={8} /> {f.rating.toFixed(1)}
+                  </span>
+                </div>
+                <div className="foodmeta">
+                  {t(`cat.${f.cat}` as const)} · {t(`area.${f.area}` as const)} · {t("food.walk", { n: f.walkMin })}
+                </div>
+                <div className="foodmenu">
+                  {t("food.menu")} <b>{pickBi(lang, f.menu)}</b> · {fmtMoney(lang, f.menuPrice, dest.currency)}
+                </div>
+                <div className="foodbtns">
+                  <a className="fbtn" href={links.naver} target="_blank" rel="noreferrer">
+                    <Icon name="map" size={9} />
+                    {t("food.map")}
+                  </a>
+                  <a className="fbtn solid" href={links.catchtable} target="_blank" rel="noreferrer">
+                    <Icon name="check" size={9} />
+                    {t("food.reserve")}
+                  </a>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="section-note">{t("food.note")}</p>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------- PLAN */
+export function PlanTab({ ctx }: { ctx: AppCtx }) {
+  const { t, lang, dest, checks, toggleCheck, resetChecks, piUnlocked, openSheet } = ctx;
+  const done = dest.prep.filter((i) => checks[`${dest.country}:${i}`]).length;
+  const total = dest.prep.length;
+  const pct = total ? (done / total) * 100 : 0;
+  const name = dest.name[lang] || dest.name.en;
+
+  return (
+    <div className="page">
+      <div className="pagehead">
+        <div className="ti">
+          <span className="pico">
+            <Icon name="cal" size={15} />
+          </span>
+          {t("plan.title")}
+        </div>
+        <div className="sub">{t("plan.sub")}</div>
+      </div>
+
+      <div className="prephero">
+        <div className="prepheroTop">
+          <div>
+            <div className="kick">
+              <Icon name="shield" size={11} /> {t("prep.kick")}
+            </div>
+            <div className="ti">
+              <Flag code={dest.country} /> {t(`country.${dest.country}`)} · {name}
+            </div>
+            <div className="ds">{t("prep.sub", { country: t(`country.${dest.country}`) })}</div>
+          </div>
+          <Ring done={done} total={total} size={52} />
+        </div>
+        <div className="progress">
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <div className="cnt">
+          <span>{t("prep.progress", { done, total })}</span>
+          <span>{done === total && total > 0 ? t("prep.allDone") : t("prep.items", { n: total })}</span>
+        </div>
+      </div>
+
+      <div className="checklist card">
+        {dest.prep.map((item) => (
+          <CheckRow
+            key={item}
+            on={!!checks[`${dest.country}:${item}`]}
+            name={t(`item.${item}` as const)}
+            why={t(prepWhyKey(dest.country, item))}
+            onToggle={() => toggleCheck(dest.country, item)}
+          />
+        ))}
+      </div>
+      <div className="prepfoot">
+        <span className="tiny">{t("prep.saved")}</span>
+        <button className="btn" onClick={resetChecks} type="button">
+          {t("prep.reset")}
+        </button>
+      </div>
+
+      <button className="piband" onClick={() => openSheet("pi")} type="button">
+        <span className="pimark">π</span>
+        <span className="kick">{t("pi.kick")}</span>
+        <span className="ti">{t("pi.title")}</span>
+        <span className="ds">{piUnlocked ? t("pi.restore") : t("pi.desc")}</span>
+        <span className="pifoot">
+          <span className="price num">{t("pi.price")}</span>
+          <span className="go">
+            {piUnlocked ? t("pi.unlocked") : t("pi.unlock")} <Icon name="chev" size={9} />
+          </span>
+        </span>
+      </button>
+
+      <div className="sechead">
+        <span className="shico gold">
+          <Icon name="spark" size={12} />
+        </span>
+        <b className="shtitle">{t("pi.preview")}</b>
+        <span className="shcount">{piUnlocked ? t("pi.unlocked") : t("pi.lockedNote")}</span>
+      </div>
+
+      <div className={`planlist ${piUnlocked ? "" : "locked"}`}>
+        {[t("pi.plan1"), t("pi.plan2"), t("pi.plan3")].map((title, i) => (
+          <div className="planrow" key={i}>
+            <span className="plannum">{i + 1}</span>
+            <span className="plantx">
+              <span className="ti">{title}</span>
+              <span className="ds">
+                {pickBi(lang, dest.piSpots[i])} · {[t("pi.plan1d"), t("pi.plan2d"), t("pi.plan3d")][i]}
+              </span>
+            </span>
+            {piUnlocked ? <Icon name="check" size={12} className="okmark" /> : <Icon name="info" size={12} className="lockmark" />}
+          </div>
+        ))}
+      </div>
+      <button className="btn primary block" type="button" onClick={() => openSheet("pi")}>
+        <Icon name="wallet" size={14} />
+        {piUnlocked ? t("pi.unlocked") : t("pi.unlock")}
+      </button>
+      <p className="datanote">{t("footer.note")}</p>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- MY */
+export function MyTab({ ctx }: { ctx: AppCtx }) {
+  const { t, lang, origin, dest, piKrw, piLive, openSheet, piUnlocked } = ctx;
+
+  return (
+    <div className="page">
+      <div className="pagehead">
+        <div className="ti">
+          <span className="pico">
+            <Icon name="user" size={15} />
+          </span>
+          {t("my.title")}
+        </div>
+        <div className="sub">{t("app.name")} · {t("app.tag")}</div>
+      </div>
+
+      <div className="merow">
+        <span className="meico">
+          <Icon name="pin" size={14} />
+        </span>
+        <span className="metx">
+          <b>{t("my.origin")}</b>
+          <small>{pickBi(lang, origin.label)}</small>
+        </span>
+        <button className="mebtn" type="button" onClick={() => openSheet("origin")}>
+          {t("dest.change")}
+        </button>
+      </div>
+
+      <div className="merow">
+        <span className="meico">
+          <Icon name="globe" size={14} />
+        </span>
+        <span className="metx">
+          <b>{t("my.lang")}</b>
+          <small>
+            <span className="lcode">{LANG_META[lang].code}</span> {LANG_META[lang].name}
+          </small>
+        </span>
+        <button className="mebtn" type="button" onClick={() => openSheet("lang")}>
+          {t("dest.change")}
+        </button>
+      </div>
+
+      <div className="merow">
+        <span className="meico gold">π</span>
+        <span className="metx">
+          <b>{t("my.pi")}</b>
+          <small>
+            {piUnlocked ? t("pi.unlocked") : t("pi.unlock")} · {dest.name[lang] || dest.name.en}
+          </small>
+        </span>
+        <button className="mebtn" type="button" onClick={() => openSheet("pi")}>
+          {t("common.open")}
+        </button>
+      </div>
+
+      <div className="merow">
+        <span className="meico">
+          <Icon name="wallet" size={14} />
+        </span>
+        <span className="metx">
+          <b>1 π</b>
+          <small>
+            ≈ {fmtWon(lang, piKrw)} · {piLive ? t("price.live") : t("price.ref")}
+          </small>
+        </span>
+        <button className="mebtn" type="button" onClick={() => openSheet("status")}>
+          {t("price.ref")}
+        </button>
+      </div>
+
+      <a className="merow" href="/credits">
+        <span className="meico">
+          <Icon name="info" size={14} />
+        </span>
+        <span className="metx">
+          <b>{t("my.credits")}</b>
+          <small>Wikimedia Commons · Pretendard</small>
+        </span>
+        <Icon name="chev" size={11} className="mechev" />
+      </a>
+
+      <div className="aboutcard">
+        <div className="ti">{t("my.about")}</div>
+        <p>{t("app.name")} · {t("app.tag")} · 12 languages</p>
+        <p className="tiny">{t("footer.note")}</p>
+      </div>
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------- ROUTE VIEW */
+export function RouteView({
+  ctx,
+  dest,
+  mode,
+  setMode,
+  onBack,
+  custom,
+}: {
+  ctx: AppCtx;
+  dest: Destination;
+  mode: RouteMode;
+  setMode: (m: RouteMode) => void;
+  onBack: () => void;
+  custom: string | null;
+}) {
+  const { t, lang, origin, setDestId, openSheet } = ctx;
+  const units = { hour: t("common.hour"), min: t("common.min") };
+  const name = custom ?? (dest.name[lang] || dest.name.en);
+  const originLabel = pickBi(lang, origin.label);
+
+  return (
+    <div className="page routepage">
+      <div className="routebar">
+        <button className="backbtn" type="button" onClick={onBack} aria-label={t("route.back")}>
+          <Icon name="left" size={16} />
+        </button>
+        <div className="rbtx">
+          <b>{custom ? custom : t("route.title")}</b>
+          <small>
+            {originLabel} → {name}
+          </small>
+        </div>
+        <button className="rtlang" type="button" onClick={() => openSheet("lang")} aria-label={t("lang.title")}>
+          {LANG_META[lang].code}
+        </button>
+      </div>
+
+      {custom ? (
+        <FreeRoute ctx={ctx} place={custom} />
+      ) : (
+        <>
+          <div className="rhero">
+            <img src={dest.image} alt={name} />
+            <span className="rshade" />
+            <span className="rhtx">
+              <span className="rhflag">
+                <Flag code={dest.country} /> {t(`country.${dest.country}` as const)}
+                {dest.flightMin
+                  ? ` · ${t("dest.flight")} ${fmtDuration(dest.flightMin, units)}`
+                  : ""}
+              </span>
+              <span className="rhname">{name}</span>
+              <span className="rhtag">{dest.tagline[lang] || dest.tagline.en}</span>
+            </span>
+          </div>
+
+          <div className="rstats">
+            <div className="rstat">
+              <span>{t("dest.km")}</span>
+              <b className="num">{dest.driveKm > 0 ? `${dest.driveKm}${t("common.km")}` : "—"}</b>
+            </div>
+            <div className="rstat">
+              <span>{t("dest.min")}</span>
+              <b className="num">{fmtDuration(dest.transitMin, units)}</b>
+            </div>
+            <div className="rstat">
+              <span>{t("dest.fare")}</span>
+              <b className="num">{fmtWon(lang, dest.transitFare)}~</b>
+            </div>
+          </div>
+
+          <div className="modetabs" role="tablist" aria-label={t("route.title")}>
+            {(["transit", "drive", "taxi"] as RouteMode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={mode === m}
+                className={`mtab ${mode === m ? "on" : ""}`}
+                onClick={() => setMode(m)}
+              >
+                <Icon name={m === "transit" ? "bus" : "car"} size={13} />
+                {m === "transit" ? t("route.tab.transit") : m === "drive" ? t("route.tab.drive") : t("route.tab.taxi")}
+              </button>
+            ))}
+          </div>
+
+          {mode === "transit" ? <TransitRoutes ctx={ctx} dest={dest} /> : null}
+          {mode === "drive" ? <DriveRoutes ctx={ctx} dest={dest} /> : null}
+          {mode === "taxi" ? <TaxiRoutes ctx={ctx} dest={dest} /> : null}
+
+          <div className="quickrow">
+            <button
+              className="quick"
+              type="button"
+              onClick={() => {
+                setDestId(dest.id);
+                ctx.setTab("explore");
+                onBack();
+              }}
+            >
+              <Icon name="bed" size={14} />
+              {t("stay.stays")}
+            </button>
+            <button className="quick" type="button" onClick={() => openSheet("prep")}>
+              <Icon name="shield" size={14} />
+              {t("prep.title")}
+            </button>
+            <button className="quick" type="button" onClick={() => openSheet("pi")}>
+              <Icon name="spark" size={14} />
+              {t("pi.kick")}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function TransitRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
+  const { t, lang, origin } = ctx;
   const [filter, setFilter] = useState<"all" | "bus" | "subway" | "mixed">("all");
   const [now, setNow] = useState<Date | null>(null);
+  const units = { hour: t("common.hour"), min: t("common.min") };
   useEffect(() => setNow(new Date()), []);
-
-  const filterDests = { all: "전체", bus: "버스", subway: "지하철", mixed: "버스+지하철" } as const;
-  void filterDests;
 
   const routes = dest.routes.filter((r) => {
     if (filter === "all") return true;
@@ -215,7 +820,6 @@ export function TransitTab({ ctx }: { ctx: AppCtx }) {
     if (filter === "subway") return r.kind === "subway" || r.kind === "train";
     return r.kind === "mixed";
   });
-  const best = [...dest.routes].sort((a, b) => a.totalMin - b.totalMin)[0];
 
   const filters: { id: typeof filter; label: string }[] = [
     { id: "all", label: t("transit.filter.all") },
@@ -226,51 +830,11 @@ export function TransitTab({ ctx }: { ctx: AppCtx }) {
 
   return (
     <>
-      <div className="pagehead">
-        <div className="ti">
-          <Icon name="bus" size={19} />
-          {t("transit.title")}
-        </div>
-        <div className="sub">
-          <Icon name="pin" size={10} />
-          {dest.name[lang] || dest.name.en} · {dest.tagline[lang] || dest.tagline.en}
-        </div>
-      </div>
-
-      <div className="routeinfo card">
-        <div className="row">
-          <span className="dotm a" />
-          <span className="from">{pickBi(lang, origin.label)}</span>
-          <Icon name="chev" size={12} className="arrow" />
-          <span className="dotm b" style={{ marginLeft: 2 }} />
-          <span className="to">{dest.name[lang] || dest.name.en}</span>
-          <button className="more" onClick={() => openSheet("dest")} type="button">
-            {t("dest.change")}
-          </button>
-        </div>
-        <div className="metrics">
-          <div className="metric">
-            <div className="k">{t("dest.min")}</div>
-            <div className="v num">
-              {fmtDuration(best.totalMin, { hour: t("common.hour"), min: t("common.min") })}
-            </div>
-          </div>
-          <div className="metric">
-            <div className="k">{t("transit.fare")}</div>
-            <div className="v num">{fmtMoney(lang, best.fare, "KRW")}</div>
-          </div>
-          <div className="metric">
-            <div className="k">{t("transit.route")}</div>
-            <div className="v num">{t("transit.routeCount", { n: dest.routes.length })}</div>
-          </div>
-        </div>
-      </div>
-
       <div className="filterbar">
         {filters.map((f) => (
           <button
             key={f.id}
-            className={`chip ${filter === f.id ? "on" : ""}`}
+            className={`chip sm ${filter === f.id ? "on" : ""}`}
             onClick={() => setFilter(f.id)}
             type="button"
           >
@@ -279,29 +843,20 @@ export function TransitTab({ ctx }: { ctx: AppCtx }) {
         ))}
       </div>
 
-      {routes.length === 0 ? (
-        <p className="section-note" style={{ marginTop: 18 }}>
-          {t("transit.empty")}
-        </p>
-      ) : null}
+      {routes.length === 0 ? <p className="section-note">{t("transit.empty")}</p> : null}
 
       {routes.map((r) => (
-        <div className="routecard card" key={r.id}>
-          <div className="top">
+        <div className="routecard" key={r.id}>
+          <div className="rtop">
             {r.badges.map((b) => (
               <span className="typebadge" key={b}>
                 {t(`transit.${b}` as const)}
               </span>
             ))}
-            {r.badges.length === 0 ? (
-              <span className="typebadge">{t(`transit.leg.${r.legs[0].mode === "walk" ? r.legs[1]?.mode ?? "bus" : r.legs[0].mode}` as const)}</span>
-            ) : null}
             <span className="done">
               {r.transfers === 0 ? t("transit.direct") : t("transit.transfers", { n: r.transfers })}
             </span>
-            <span className="dur num">
-              {fmtDuration(r.totalMin, { hour: t("common.hour"), min: t("common.min") })}
-            </span>
+            <span className="dur num">{fmtDuration(r.totalMin, units)}</span>
           </div>
 
           <div className="timeline">
@@ -310,18 +865,13 @@ export function TransitTab({ ctx }: { ctx: AppCtx }) {
                 <div className="legline">
                   <span
                     className="legdot"
-                    style={{
-                      borderColor: leg.color ?? "#1F62F5",
-                      borderWidth: i === 0 || i === r.legs.length - 1 ? 3 : 2.5,
-                    }}
+                    style={{ borderColor: leg.color ?? "#1468EE", borderWidth: i === 0 || i === r.legs.length - 1 ? 3 : 2.5 }}
                   />
-                  {i < r.legs.length - 1 ? (
-                    <span className="legbar" style={{ background: leg.color ?? "#9db9f8" }} />
-                  ) : null}
+                  {i < r.legs.length - 1 ? <span className="legbar" style={{ background: leg.color ?? "#9db9f8" }} /> : null}
                 </div>
                 <div className="legbody">
                   <div className="l1">
-                    <span className="linebadge" style={{ background: leg.color ?? "#1F62F5" }}>
+                    <span className="linebadge" style={{ background: leg.color ?? "#1468EE" }}>
                       {leg.line ? pickBi(lang, leg.line) : t(`transit.leg.${leg.mode}` as const)}
                     </span>
                     <span className="nm">
@@ -337,19 +887,13 @@ export function TransitTab({ ctx }: { ctx: AppCtx }) {
             ))}
           </div>
 
-          <div className="foot">
+          <div className="rfoot">
             <span className="fare num">
               <small>{t("transit.fare")}</small>
-              {fmtMoney(lang, r.fare, "KRW")}
+              {fmtWon(lang, r.fare)}
             </span>
-            <span className="done num">{now ? t("transit.arriveAt", { time: minutesToHHMM(now, r.totalMin) }) : ""}</span>
-            <a
-              className="gobtn"
-              href={googleTransit(dest, origin)}
-              target="_blank"
-              rel="noreferrer"
-              style={{ textDecoration: "none" }}
-            >
+            <span className="arr num">{now ? t("transit.arriveAt", { time: minutesToHHMM(now, r.totalMin) }) : ""}</span>
+            <a className="gobtn" href={googleTransit(dest, origin)} target="_blank" rel="noreferrer">
               <Icon name="map" size={10} />
               {t("common.open")}
             </a>
@@ -358,7 +902,7 @@ export function TransitTab({ ctx }: { ctx: AppCtx }) {
       ))}
 
       <a className="googlebtn" href={googleTransit(dest, origin)} target="_blank" rel="noreferrer">
-        <Icon name="map" size={16} />
+        <Icon name="map" size={15} />
         {t("transit.google")}
       </a>
       <p className="section-note">{t("transit.note")}</p>
@@ -366,95 +910,61 @@ export function TransitTab({ ctx }: { ctx: AppCtx }) {
   );
 }
 
-/* ------------------------------------------------------------------ DRIVE */
-export function DriveTab({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, dest, origin } = ctx;
+function navTiles(ctx: AppCtx, dest: Destination) {
+  const { t, origin } = ctx;
   const overseas = dest.kind === "overseas";
   const ap = dest.airport;
   const start = overseas && ap ? { lat: ap.lat, lng: ap.lng } : origin;
+  return [
+    { key: "kakao", name: "카카오내비", sub: overseas ? t("drive.domesticOnly") : t("common.open"), color: "#FEE500", fg: "#191919", letter: "K", href: kakaoNav(dest), disabled: overseas },
+    { key: "naver", name: "네이버지도", sub: t("common.open"), color: "#03C75A", fg: "#fff", letter: "N", href: naverDrive(dest, start), disabled: false },
+    { key: "tmap", name: "TMAP", sub: overseas ? t("drive.domesticOnly") : t("common.open"), color: "#2A4EC7", fg: "#fff", letter: "T", href: tmapRoute(dest), disabled: overseas },
+    { key: "kakaot", name: "카카오 T", sub: overseas ? t("drive.domesticOnly") : t("common.open"), color: "#FFD400", fg: "#191919", letter: "T", href: kakaoT(dest), disabled: overseas },
+    { key: "uber", name: "Uber", sub: t("common.open"), color: "#111111", fg: "#fff", letter: "U", href: uber(dest, start), disabled: false },
+    { key: "google", name: "Google Maps", sub: t("common.open"), color: "#4285F4", fg: "#fff", letter: "G", href: googleDrive(dest, start), disabled: false },
+  ];
+}
+
+function NavGrid({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
+  return (
+    <div className="navgrid">
+      {navTiles(ctx, dest).map((n) =>
+        n.disabled ? (
+          <div key={n.key} className="navtile disabled" aria-disabled="true">
+            <span className="navlogo" style={{ background: n.color, color: n.fg }}>
+              {n.letter}
+            </span>
+            <span className="nm">{n.name}</span>
+            <span className="sub">{n.sub}</span>
+          </div>
+        ) : (
+          <a key={n.key} className="navtile" href={n.href} target="_blank" rel="noreferrer">
+            <span className="navlogo" style={{ background: n.color, color: n.fg }}>
+              {n.letter}
+            </span>
+            <span className="nm">{n.name}</span>
+            <span className="sub">{n.sub}</span>
+          </a>
+        )
+      )}
+    </div>
+  );
+}
+
+function DriveRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
+  const { t, lang, origin } = ctx;
+  const overseas = dest.kind === "overseas";
+  const ap = dest.airport;
   const km = dest.driveKm;
   const cur = dest.currency;
   const fuel = Math.round((km / 13) * dest.fuelPerL);
   const toll = dest.toll;
   const taxi = Math.round(dest.taxiBase + km * dest.taxiPerKm);
 
-  const navs = [
-    {
-      key: "kakao",
-      name: "카카오내비",
-      sub: overseas ? t("drive.domesticOnly") : t("common.open"),
-      color: "#FEE500",
-      fg: "#191919",
-      letter: "K",
-      href: kakaoNav(dest),
-      disabled: overseas,
-    },
-    {
-      key: "naver",
-      name: "네이버지도",
-      sub: t("common.open"),
-      color: "#03C75A",
-      fg: "#fff",
-      letter: "N",
-      href: naverDrive(dest, start),
-      disabled: false,
-    },
-    {
-      key: "tmap",
-      name: "TMAP",
-      sub: overseas ? t("drive.domesticOnly") : t("common.open"),
-      color: "#2A4EC7",
-      fg: "#fff",
-      letter: "T",
-      href: tmapRoute(dest),
-      disabled: overseas,
-    },
-    {
-      key: "kakaot",
-      name: "카카오 T",
-      sub: overseas ? t("drive.domesticOnly") : t("common.open"),
-      color: "#FFD400",
-      fg: "#191919",
-      letter: "T",
-      href: kakaoT(dest),
-      disabled: overseas,
-    },
-    {
-      key: "uber",
-      name: "Uber",
-      sub: t("common.open"),
-      color: "#111111",
-      fg: "#fff",
-      letter: "U",
-      href: uber(dest, start),
-      disabled: false,
-    },
-    {
-      key: "google",
-      name: "Google Maps",
-      sub: t("common.open"),
-      color: "#4285F4",
-      fg: "#fff",
-      letter: "G",
-      href: googleDrive(dest, start),
-      disabled: false,
-    },
-  ];
-
   if (km === 0) {
     return (
       <>
-        <div className="pagehead">
-          <div className="ti">
-            <Icon name="car" size={19} />
-            {t("drive.title")}
-          </div>
-          <div className="sub">
-            <Icon name="pin" size={10} />
-            {dest.name[lang] || dest.name.en}
-          </div>
-        </div>
-        <div className="tipbox" style={{ marginTop: 16 }}>
+        <div className="tipbox">
           <Icon name="info" size={13} />
           <span>
             {t("drive.noCar")}
@@ -462,45 +972,13 @@ export function DriveTab({ ctx }: { ctx: AppCtx }) {
             {t("drive.ferry")}
           </span>
         </div>
-        <div className="navgrid" style={{ marginTop: 14 }}>
-          {navs
-            .filter((n) => ["naver", "uber", "google"].includes(n.key))
-            .map((n) => (
-              <a
-                key={n.key}
-                className="navtile"
-                href={n.href}
-                target="_blank"
-                rel="noreferrer"
-                style={{ textDecoration: "none" }}
-              >
-                <span className="navlogo" style={{ background: n.color, color: n.fg }}>
-                  {n.letter}
-                </span>
-                <span className="nm">{n.name}</span>
-                <span className="sub">{n.sub}</span>
-              </a>
-            ))}
-        </div>
-        <p className="section-note">{t("drive.navSub")}</p>
+        <NavGrid ctx={ctx} dest={dest} />
       </>
     );
   }
 
   return (
     <>
-      <div className="pagehead">
-        <div className="ti">
-          <Icon name="car" size={19} />
-          {t("drive.title")}
-        </div>
-        <div className="sub">
-          <Icon name="pin" size={10} />
-          {pickBi(lang, origin.label)} → {dest.name[lang] || dest.name.en}
-          {overseas && ap ? ` · ${t("drive.airport")}` : ""}
-        </div>
-      </div>
-
       <div className="metricgrid">
         <div className="bigtile">
           <div className="k">
@@ -510,7 +988,9 @@ export function DriveTab({ ctx }: { ctx: AppCtx }) {
             {fmtNum(lang, km)}
             <small>{t("common.km")}</small>
           </div>
-          <div className="s">{overseas && ap ? t("drive.airportLeg", { airport: pickBi(lang, ap.name) }) : t("drive.sub")}</div>
+          <div className="s">
+            {overseas && ap ? t("drive.airportLeg", { airport: pickBi(lang, ap.name) }) : t("drive.sub")}
+          </div>
         </div>
         <div className="bigtile">
           <div className="k">
@@ -534,12 +1014,12 @@ export function DriveTab({ ctx }: { ctx: AppCtx }) {
         </div>
       </div>
 
-      <div className="costcard card">
+      <div className="costcard">
         <div className="costrow">
           <span className="ic">
             <Icon name="fuel" size={15} />
           </span>
-          <span style={{ minWidth: 0 }}>
+          <span className="ct">
             <span className="lb">{t("drive.fuel")}</span>
             <span className="sb">{t("drive.fuelNote", { price: fmtMoney(lang, dest.fuelPerL, cur) })}</span>
           </span>
@@ -549,7 +1029,7 @@ export function DriveTab({ ctx }: { ctx: AppCtx }) {
           <span className="ic">
             <Icon name="toll" size={15} />
           </span>
-          <span style={{ minWidth: 0 }}>
+          <span className="ct">
             <span className="lb">{t("drive.toll")}</span>
             <span className="sb">{toll > 0 ? t("drive.tollNote") : t("drive.noToll")}</span>
           </span>
@@ -559,53 +1039,33 @@ export function DriveTab({ ctx }: { ctx: AppCtx }) {
           <span className="ic">
             <Icon name="taxi" size={15} />
           </span>
-          <span style={{ minWidth: 0 }}>
+          <span className="ct">
             <span className="lb">{t("drive.taxi")}</span>
-            <span className="sb">{t("drive.taxiFareNote", { base: fmtMoney(lang, dest.taxiBase, cur), perKm: fmtMoney(lang, dest.taxiPerKm, cur) })}</span>
+            <span className="sb">
+              {t("drive.taxiFareNote", { base: fmtMoney(lang, dest.taxiBase, cur), perKm: fmtMoney(lang, dest.taxiPerKm, cur) })}
+            </span>
           </span>
           <span className="val num">{fmtMoney(lang, taxi, cur)}</span>
         </div>
-        <div className="costrow">
+        <div className="costrow total">
           <span className="ic">
             <Icon name="wallet" size={15} />
           </span>
-          <span style={{ minWidth: 0 }}>
+          <span className="ct">
             <span className="lb">{t("drive.total")}</span>
             <span className="sb">{`${t("drive.fuel")} + ${t("drive.toll")}`}</span>
           </span>
-          <span className="val total num">{fmtMoney(lang, fuel + toll, cur)}</span>
+          <span className="val num">{fmtMoney(lang, fuel + toll, cur)}</span>
         </div>
       </div>
 
-      <SectionHead title={t("drive.nav")} icon="map" />
-      <div className="navgrid">
-        {navs.map((n) =>
-          n.disabled ? (
-            <div key={n.key} className="navtile disabled" aria-disabled="true">
-              <span className="navlogo" style={{ background: n.color, color: n.fg }}>
-                {n.letter}
-              </span>
-              <span className="nm">{n.name}</span>
-              <span className="sub">{n.sub}</span>
-            </div>
-          ) : (
-            <a
-              key={n.key}
-              className="navtile"
-              href={n.href}
-              target="_blank"
-              rel="noreferrer"
-              style={{ textDecoration: "none" }}
-            >
-              <span className="navlogo" style={{ background: n.color, color: n.fg }}>
-                {n.letter}
-              </span>
-              <span className="nm">{n.name}</span>
-              <span className="sub">{n.sub}</span>
-            </a>
-          )
-        )}
+      <div className="sechead sm">
+        <span className="shico blue">
+          <Icon name="map" size={12} />
+        </span>
+        <b className="shtitle sm">{t("drive.nav")}</b>
       </div>
+      <NavGrid ctx={ctx} dest={dest} />
       <div className="tipbox">
         <Icon name="info" size={13} />
         <span>
@@ -614,172 +1074,143 @@ export function DriveTab({ ctx }: { ctx: AppCtx }) {
           {t("drive.taxiNote")}
         </span>
       </div>
-    </>
-  );
-}
-
-/* ------------------------------------------------------------------- STAY */
-export function StayTab({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, dest, setDestId } = ctx;
-  const name = (d: Destination) => d.name[lang] || d.name.en;
-
-  return (
-    <>
-      <div className="pagehead">
-        <div className="ti">
-          <Icon name="bed" size={19} />
-          {t("stay.title")}
-        </div>
-        <div className="sub">
-          <Icon name="pin" size={10} />
-          {name(dest)} · {t("stay.sub")}
-        </div>
-      </div>
-
-      <div className="deststrip">
-        {DESTINATIONS.map((d) => (
-          <button
-            key={d.id}
-            className={`destchip ${d.id === dest.id ? "on" : ""}`}
-            onClick={() => setDestId(d.id)}
-            type="button"
-          >
-            <Flag code={d.country} />
-            {name(d)}
-          </button>
-        ))}
-      </div>
-
-      <SectionHead title={`${t("stay.stays")} · ${name(dest)}`} icon="bed" />
-      {dest.stays.map((s) => {
-        const links = otaLinks(dest, s);
-        const off = s.was ? Math.round((1 - s.price / s.was) * 100) : 0;
-        return (
-          <div className="staycard card" key={s.id}>
-            <div className="staytop">
-              <img className="stayimg" src={s.image} alt={pickBi(lang, s.name)} loading="lazy" />
-              <div className="stayinfo">
-                <div className="stayname">{pickBi(lang, s.name)}</div>
-                <div className="staysub">
-                  {t(`area.${s.area}` as const)} · {s.stars}★
-                </div>
-                <div className="staymeta">
-                  <span className="star">
-                    <Icon name="star" size={9} /> {s.rating.toFixed(1)}
-                  </span>
-                  <span>
-                    {t("common.reviews")} {fmtNum(lang, s.reviews)}
-                  </span>
-                  <span>·</span>
-                  <span>{t("common.taxIncluded")}</span>
-                </div>
-                <div className="tagrow" style={{ marginTop: 4 }}>
-                  {s.tags.slice(0, 3).map((tag) => (
-                    <span className="tg" key={tag}>
-                      {t(`tag.${tag}` as const)}
-                    </span>
-                  ))}
-                </div>
-                <div className="stayprice">
-                  <span className="now num">
-                    {fmtMoney(lang, s.price, dest.currency)}
-                    <small>/{t("common.perNight")}</small>
-                  </span>
-                  {s.was ? (
-                    <>
-                      <span className="was num">{fmtMoney(lang, s.was, dest.currency)}</span>
-                      <span className="off">-{off}%</span>
-                    </>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-            <div className="otas">
-              <a className="ota best" href={links.yanolja} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-                {t("stay.ota.yanolja")}
-              </a>
-              <a className="ota" href={links.yeogi} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-                {t("stay.ota.yeogi")}
-              </a>
-              <a className="ota" href={links.agoda} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-                {t("stay.ota.agoda")}
-              </a>
-              <a className="ota" href={links.booking} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-                {t("stay.ota.booking")}
-              </a>
-            </div>
-          </div>
-        );
-      })}
-      <p className="section-note">{t("stay.note")}</p>
-
-      <SectionHead title={t("stay.foods")} icon="food" action={`${dest.foods.length}`} plain />
-      {dest.foods.map((f) => {
-        const links = foodLinks(dest, f);
-        return (
-          <div className="foodcard card" key={f.id}>
-            <img className="foodimg" src={f.image} alt={pickBi(lang, f.name)} loading="lazy" />
-            <div className="foodinfo">
-              <div className="foodname">
-                <span className="nm">{pickBi(lang, f.name)}</span>
-                <span className="star">
-                  <Icon name="star" size={8} /> {f.rating.toFixed(1)}
-                </span>
-              </div>
-              <div className="foodmeta">
-                {t(`cat.${f.cat}` as const)} · {t(`area.${f.area}` as const)} · {t("food.walk", { n: f.walkMin })} ·{" "}
-                {t("food.reviews", { n: fmtNum(lang, f.reviews) })}
-              </div>
-              <div className="foodmenu">
-                {t("food.menu")} <b>{pickBi(lang, f.menu)}</b> · {fmtMoney(lang, f.menuPrice, dest.currency)}
-              </div>
-              <div className="foodcost">
-                <Icon name="users" size={9} />
-                {t("food.perPerson")}{" "}
-                <b className="num" style={{ color: "var(--ink)" }}>
-                  {fmtMoney(lang, f.perMin, dest.currency)}–{fmtMoney(lang, f.perMax, dest.currency)}
-                </b>
-                {f.waitMin ? ` · ${t("food.wait", { n: f.waitMin })}` : ""}
-              </div>
-              <div className="foodbtns">
-                <a className="fbtn" href={links.naver} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-                  <Icon name="map" size={9} />
-                  {t("food.map")}
-                </a>
-                <a className="fbtn solid" href={links.catchtable} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-                  <Icon name="check" size={9} />
-                  {t("food.reserve")}
-                </a>
-              </div>
-            </div>
-          </div>
-        );
-      })}
-      <p className="section-note">{t("food.note")}</p>
-      <p className="datanote">
-        {t("footer.note")}{" "}
-        <a href="/credits" style={{ textDecoration: "underline" }}>
-          Credits
-        </a>
+      <p className="section-note">
+        {origin.q ? origin.q : pickBi(lang, origin.label)} → {dest.name[lang] || dest.name.en}
       </p>
     </>
   );
 }
 
-/* ------------------------------------------------------------- shared bits */
-export function tabLabel(t: TFn, tab: TabName): string {
-  return t(
-    tab === "home"
-      ? "tab.recommend"
-      : tab === "transit"
-        ? "tab.transit"
-        : tab === "drive"
-          ? "tab.drive"
-          : "tab.stay"
+function TaxiRoutes({ ctx, dest }: { ctx: AppCtx; dest: Destination }) {
+  const { t, lang, origin } = ctx;
+  const overseas = dest.kind === "overseas";
+  const ap = dest.airport;
+  const start = overseas && ap ? { lat: ap.lat, lng: ap.lng } : origin;
+  const km = dest.driveKm;
+  const cur = dest.currency;
+  const taxi = Math.round(dest.taxiBase + km * dest.taxiPerKm);
+
+  return (
+    <>
+      <div className="taxitop">
+        <div className="k">{t("drive.taxi")}</div>
+        <div className="v num">
+          {km > 0 ? fmtMoney(lang, taxi, cur) : "—"}
+          <small>{km > 0 ? `~ · ${fmtNum(lang, km)}${t("common.km")}` : ""}</small>
+        </div>
+        <div className="s">{km > 0 ? t("drive.taxiNote") : t("drive.noCar")}</div>
+      </div>
+      <div className="carall">
+        <a className="carapp" href={kakaoT(dest)} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#FFD400", color: "#191919" }}>
+            T
+          </span>
+          <span className="ca">
+            <b>카카오 T</b>
+            <small>{overseas ? t("drive.domesticOnly") : t("route.tab.taxi")}</small>
+          </span>
+          <span className="cago">{t("common.open")}</span>
+        </a>
+        <a className="carapp" href={uber(dest, start)} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#111", color: "#fff" }}>
+            U
+          </span>
+          <span className="ca">
+            <b>Uber</b>
+            <small>{t("route.tab.taxi")}</small>
+          </span>
+          <span className="cago">{t("common.open")}</span>
+        </a>
+        <a className="carapp" href={googleSearchText(`${dest.name.en} taxi`)} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#4285F4", color: "#fff" }}>
+            G
+          </span>
+          <span className="ca">
+            <b>Google Maps</b>
+            <small>{t("common.open")}</small>
+          </span>
+          <span className="cago">{t("common.open")}</span>
+        </a>
+      </div>
+      <div className="tipbox">
+        <Icon name="info" size={13} />
+        <span>{t("drive.taxiNote")}</span>
+      </div>
+    </>
   );
 }
 
-export function prepKey(country: string, item: PrepItemKey): string {
-  return `${country}:${item}`;
-}
+/* -------------------------------------------------------------- FREE ROUTE */
+function FreeRoute({ ctx, place }: { ctx: AppCtx; place: string }) {
+  const { t, lang, origin } = ctx;
+  const from = origin.q ?? pickBi(lang, origin.label);
+  const ota = otaSearchText(place);
 
+  return (
+    <div className="freeroute">
+      <div className="freehead">
+        <div className="kick">
+          <Icon name="pin" size={11} /> {t("search.toLabel")}
+        </div>
+        <div className="ti">{place}</div>
+        <div className="ds">
+          {from} → {place}
+        </div>
+      </div>
+      <div className="tipbox">
+        <Icon name="info" size={13} />
+        <span>
+          <b>{t("route.freeTitle")}</b>
+          <br />
+          {t("search.freeNote")}
+        </span>
+      </div>
+
+      <div className="navgrid">
+        <a className="navtile" href={googleDirText(from, place, "transit")} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#1468EE", color: "#fff" }}>
+            <Icon name="bus" size={16} />
+          </span>
+          <span className="nm">{t("route.tab.transit")}</span>
+          <span className="sub">Google Maps</span>
+        </a>
+        <a className="navtile" href={googleDirText(from, place, "driving")} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#4285F4", color: "#fff" }}>
+            <Icon name="car" size={16} />
+          </span>
+          <span className="nm">{t("route.tab.drive")}</span>
+          <span className="sub">Google Maps</span>
+        </a>
+        <a className="navtile" href={uberText(place)} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#111", color: "#fff" }}>
+            U
+          </span>
+          <span className="nm">{t("route.tab.taxi")}</span>
+          <span className="sub">Uber</span>
+        </a>
+        <a className="navtile" href={ota.agoda} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#F04E4E", color: "#fff" }}>
+            A
+          </span>
+          <span className="nm">{t("stay.ota.agoda")}</span>
+          <span className="sub">{t("stay.stays")}</span>
+        </a>
+        <a className="navtile" href={ota.booking} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#003580", color: "#fff" }}>
+            B
+          </span>
+          <span className="nm">{t("stay.ota.booking")}</span>
+          <span className="sub">{t("stay.stays")}</span>
+        </a>
+        <a className="navtile" href={googleSearchText(place)} target="_blank" rel="noreferrer">
+          <span className="navlogo" style={{ background: "#0BA360", color: "#fff" }}>
+            <Icon name="search" size={15} />
+          </span>
+          <span className="nm">{t("food.map")}</span>
+          <span className="sub">{t("common.open")}</span>
+        </a>
+      </div>
+      <p className="section-note">{t("footer.note")}</p>
+    </div>
+  );
+}

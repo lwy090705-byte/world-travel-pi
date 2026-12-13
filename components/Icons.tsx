@@ -27,7 +27,12 @@ export type IconName =
   | "spark"
   | "shield"
   | "filter"
-  | "info";
+  | "info"
+  | "home"
+  | "bell"
+  | "cal"
+  | "user"
+  | "refresh";
 
 const P: Record<IconName, string> = {
   plane:
@@ -71,6 +76,11 @@ const P: Record<IconName, string> = {
   shield: '<path d="M12 3 5 5.6v5.2c0 4.4 2.9 8.2 7 9.2 4.1-1 7-4.8 7-9.2V5.6Z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
   filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/>',
+  home: '<path d="M4 10.6 12 3.4l8 7.2V20a1 1 0 0 1-1 1h-4.6v-6H9.6v6H5a1 1 0 0 1-1-1Z"/>',
+  bell: '<path d="M6.2 8.4a5.8 5.8 0 0 1 11.6 0c0 6.6 2.4 8.4 2.4 8.4H3.8s2.4-1.8 2.4-8.4"/><path d="M10.2 20.4a2 2 0 0 0 3.6 0"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3.4"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17.4h2M14 17.4h2"/>',
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.9 20.4a7.2 7.2 0 0 1 14.2 0"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.5 6.4"/><path d="M20 5v6h-6"/>',
 };
 
 export default function Icon({

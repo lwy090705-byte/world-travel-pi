@@ -33,6 +33,37 @@ export function fmtMoney(lang: Lang, amount: number, currency: CurrencyCode): st
   }
 }
 
+/** 원화 금액: ko는 "72,000원", 그 외 "₩72,000" */
+export function fmtWon(lang: Lang, amount: number): string {
+  if (lang === "ko") return `${Math.round(amount).toLocaleString("ko-KR")}원`;
+  try {
+    return new Intl.NumberFormat(LOCALE[lang], {
+      style: "currency",
+      currency: "KRW",
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `₩${Math.round(amount).toLocaleString()}`;
+  }
+}
+
+/** 원화 금액 -> π 환산 (1 π = piKrw 원) */
+export function fmtPi(lang: Lang, krw: number, piKrw: number): string {
+  if (!piKrw || piKrw <= 0) return "—";
+  return `${fmtNum(lang, Math.round(krw / piKrw))} π`;
+}
+
+export const MONTH_LOCALE: Record<Lang, string> = LOCALE;
+
+/** 1~12 -> "12월" / "Dec" / "12月" */
+export function monthName(lang: Lang, m: number): string {
+  try {
+    return new Intl.DateTimeFormat(LOCALE[lang], { month: "short" }).format(new Date(2026, m - 1, 1));
+  } catch {
+    return `${m}`;
+  }
+}
+
 export function fmtNum(lang: Lang, n: number): string {
   try {
     return new Intl.NumberFormat(LOCALE[lang]).format(n);

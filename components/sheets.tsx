@@ -2,15 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Icon from "./Icons";
-import { CheckRow, Flag, Sheet, Stat } from "./ui";
-import { DESTINATIONS, getDest } from "@/lib/data/destinations";
-import { PREP_WHY } from "@/lib/data/prep";
+import { CheckRow, Flag, Sheet } from "./ui";
+import { DESTINATIONS } from "@/lib/data/destinations";
+import { prepWhyKey } from "@/lib/data/prep";
 import { LANG_META, LANGS, type Lang } from "@/lib/i18n";
-import { fmtDuration, fmtMoney, pickBi } from "@/lib/format";
-import { ORIGINS, googlePlace } from "@/lib/links";
+import { fmtWon, pickBi } from "@/lib/format";
+import { ORIGINS } from "@/lib/links";
 import { inPiBrowser, unlockWithPi } from "@/lib/pi";
-import type { AppCtx } from "./context";
-
+import type { AppCtx, OriginPoint } from "./context";
 
 /* ------------------------------------------------------------------ LANG */
 export function LangSheet({
@@ -37,7 +36,7 @@ export function LangSheet({
             }}
             type="button"
           >
-            <span className="code">{LANG_META[l].code}</span>
+            <span className="lcode">{LANG_META[l].code}</span>
             <span className="nm">{LANG_META[l].name}</span>
             <span className="chk">{l === lang ? <Icon name="check" size={13} /> : null}</span>
           </button>
@@ -50,28 +49,25 @@ export function LangSheet({
   );
 }
 
-/* ---------------------------------------------------------------- PICKER */
-export function PickerSheet({
+/* ----------------------------------------------------------------- PICKER */
+export function PlaceSheet({
   ctx,
   open,
   mode,
   onClose,
-  applyOrigin,
 }: {
   ctx: AppCtx;
   open: boolean;
   mode: "dest" | "origin";
   onClose: () => void;
-  applyOrigin: (o: { id: string; label: { ko: string; en: string }; lat: number; lng: number }) => void;
 }) {
-  const { t, lang, dest, setDestId, origin } = ctx;
+  const { t, lang, dest, setDestId, origin, setOrigin } = ctx;
   const [q, setQ] = useState("");
 
   const list = useMemo(() => {
-    const base = DESTINATIONS;
-    if (!q.trim()) return base;
+    if (!q.trim()) return DESTINATIONS;
     const s = q.trim().toLowerCase();
-    return base.filter((d) =>
+    return DESTINATIONS.filter((d) =>
       [d.name.ko, d.name.en, ...Object.values(d.name)].some((n) => n.toLowerCase().includes(s))
     );
   }, [q]);
@@ -85,7 +81,7 @@ export function PickerSheet({
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder={mode === "dest" ? t("home.placeholder") : t("home.pickOrigin")}
+          placeholder={mode === "dest" ? t("search.toPh") : t("search.fromPh")}
           aria-label={t("common.search")}
         />
       </div>
@@ -95,69 +91,47 @@ export function PickerSheet({
           <button
             className="destrow"
             onClick={() => {
-              applyOrigin({ ...ORIGINS[0], label: { ko: "현재 위치", en: "Current location" } });
+              setOrigin({ ...ORIGINS[0], label: { ko: "현재 위치", en: "Current location" }, id: "geo" });
               if (typeof navigator !== "undefined" && navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(
                   (pos) => {
-                    applyOrigin({
+                    setOrigin({
                       id: "geo",
                       label: { ko: "현재 위치", en: "Current location" },
                       lat: pos.coords.latitude,
                       lng: pos.coords.longitude,
                     });
                   },
-                  () => applyOrigin(ORIGINS[0]),
-                  { timeout: 4000 }
+                  () => setOrigin({ ...ORIGINS[0], label: { ko: "현재 위치", en: "Current location" }, id: "geo" }),
+                  { timeout: 5000 }
                 );
               }
               onClose();
             }}
             type="button"
           >
-            <span
-              style={{
-                width: 54,
-                height: 44,
-                borderRadius: 10,
-                background: "#eaf1ff",
-                display: "grid",
-                placeItems: "center",
-                color: "var(--blue)",
-                flex: "0 0 auto",
-              }}
-            >
-              <Icon name="pin" size={20} />
+            <span className="drico blue">
+              <Icon name="pin" size={18} />
             </span>
-            <span style={{ minWidth: 0 }}>
+            <span className="drtx">
               <span className="nm">{t("home.current")}</span>
               <span className="sb">{t("home.nearby")}</span>
             </span>
           </button>
-          {ORIGINS.map((o) => (
+          {ORIGINS.map((o: OriginPoint) => (
             <button
               key={o.id}
               className="destrow"
               onClick={() => {
-                applyOrigin(o);
+                setOrigin(o);
                 onClose();
               }}
               type="button"
             >
-              <span
-                style={{
-                  width: 54,
-                  height: 44,
-                  borderRadius: 10,
-                  background: "#f2f5fa",
-                  display: "grid",
-                  placeItems: "center",
-                  color: "#46536a",
-                  flex: "0 0 auto",
-                }}
-              >
-                <Icon name="map" size={18} />
+              <span className="drico">
+                <Icon name="map" size={17} />
               </span>
-              <span style={{ minWidth: 0 }}>
+              <span className="drtx">
                 <span className="nm">{pickBi(lang, o.label)}</span>
                 <span className="sb">
                   {o.lat.toFixed(3)}, {o.lng.toFixed(3)}
@@ -180,13 +154,12 @@ export function PickerSheet({
               type="button"
             >
               <img src={d.image} alt={d.name[lang] || d.name.en} loading="lazy" />
-              <span style={{ minWidth: 0 }}>
+              <span className="drtx">
                 <span className="nm">
                   <Flag code={d.country} /> {d.name[lang] || d.name.en}
                 </span>
                 <span className="sb">
-                  {t(`country.${d.country}`)} · {t(`home.${d.trip}` as const)} ·{" "}
-                  {fmtMoney(lang, d.transitFare, "KRW")}~
+                  {t(`country.${d.country}` as const)} · {t(`home.${d.trip}` as const)} · {fmtWon(lang, d.transitFare)}~
                 </span>
               </span>
               {dest.id === d.id ? <span className="rt">✓</span> : null}
@@ -198,121 +171,7 @@ export function PickerSheet({
   );
 }
 
-/* ------------------------------------------------------------ DEST DETAIL */
-export function DestSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; onClose: () => void }) {
-  const { t, lang, dest, checks, toggleCheck, piUnlocked } = ctx;
-  const done = dest.prep.filter((i) => checks[`${dest.country}:${i}`]).length;
-  const name = dest.name[lang] || dest.name.en;
-
-  return (
-    <Sheet open={open} onClose={onClose} title={t("dest.title")}>
-      <div className="desthero">
-        <img src={dest.image} alt={name} />
-        <span className="shade" />
-        <span className="bd">
-          <span className="flag">
-            <Flag code={dest.country} /> {t(`country.${dest.country}`)}
-            {dest.flightMin ? ` · ${t("dest.flight")} ${fmtDuration(dest.flightMin, { hour: t("common.hour"), min: t("common.min") })}` : ""}
-          </span>
-          <span className="nm">{name}</span>
-          <span className="tg">{dest.tagline[lang] || dest.tagline.en}</span>
-        </span>
-      </div>
-
-      <div className="deststats">
-        <Stat k={t("dest.km")} v={dest.driveKm > 0 ? `${dest.driveKm}${t("common.km")}` : "—"} />
-        <Stat k={t("dest.min")} v={fmtDuration(dest.transitMin, { hour: t("common.hour"), min: t("common.min") })} />
-        <Stat k={t("dest.fare")} v={`${fmtMoney(lang, dest.transitFare, "KRW")}~`} />
-      </div>
-
-      <div className="quickgrid">
-        <button
-          className="quick"
-          onClick={() => {
-            ctx.setTab("transit");
-            onClose();
-          }}
-          type="button"
-        >
-          <span className="ic">
-            <Icon name="bus" size={16} />
-          </span>
-          <span className="nm">{t("dest.transit")}</span>
-        </button>
-        <button
-          className="quick"
-          onClick={() => {
-            ctx.setTab("drive");
-            onClose();
-          }}
-          type="button"
-        >
-          <span className="ic">
-            <Icon name="car" size={16} />
-          </span>
-          <span className="nm">{t("dest.drive")}</span>
-        </button>
-        <button
-          className="quick"
-          onClick={() => {
-            ctx.setTab("stay");
-            onClose();
-          }}
-          type="button"
-        >
-          <span className="ic">
-            <Icon name="food" size={16} />
-          </span>
-          <span className="nm">{t("dest.stay")}</span>
-        </button>
-      </div>
-
-      <div className="section-head">
-        <div className="t">
-          <Icon name="shield" size={13} />
-          {t("dest.prepTitle")}
-        </div>
-        <span className="more">
-          {done}/{dest.prep.length}
-        </span>
-      </div>
-      <div className="checklist card">
-        {dest.prep.slice(0, 3).map((item) => (
-          <CheckRow
-            key={item}
-            on={!!checks[`${dest.country}:${item}`]}
-            name={t(`item.${item}` as const)}
-            why={t(PREP_WHY[dest.country][item])}
-            onToggle={() => toggleCheck(dest.country, item)}
-          />
-        ))}
-      </div>
-      <div className="stickyfoot">
-        <button className="btn primary block" onClick={() => { onClose(); ctx.openSheet("prep"); }} type="button">
-          <Icon name="check" size={14} />
-          {t("prep.open")}
-        </button>
-      </div>
-
-      <button className="piband" onClick={() => ctx.openSheet("pi")} type="button">
-        <span className="pi-mark">π</span>
-        <span className="kick">{t("pi.kick")}</span>
-        <span className="ti">{t("pi.title")}</span>
-        <span className="ds">{piUnlocked ? t("pi.restore") : t("pi.desc")}</span>
-        <span className="foot">
-          <span className="price num">{t("pi.price")}</span>
-          <span className="go">
-            {piUnlocked ? t("pi.unlocked") : t("pi.unlock")}
-            <Icon name="chev" size={9} />
-          </span>
-        </span>
-      </button>
-      <p className="datanote">{t("footer.note")}</p>
-    </Sheet>
-  );
-}
-
-/* ------------------------------------------------------------------ PREP */
+/* ------------------------------------------------------------------- PREP */
 export function PrepSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; onClose: () => void }) {
   const { t, lang, dest, checks, toggleCheck, resetChecks } = ctx;
   const done = dest.prep.filter((i) => checks[`${dest.country}:${i}`]).length;
@@ -321,7 +180,7 @@ export function PrepSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; 
 
   return (
     <Sheet open={open} onClose={onClose} title={t("prep.title")} className="prepsheet">
-      <div className="top">
+      <div className="prephero flat">
         <div className="kick">
           <Icon name="shield" size={11} /> {t("prep.kick")}
         </div>
@@ -344,16 +203,14 @@ export function PrepSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; 
             key={item}
             on={!!checks[`${dest.country}:${item}`]}
             name={t(`item.${item}` as const)}
-            why={t(PREP_WHY[dest.country][item])}
+            why={t(prepWhyKey(dest.country, item))}
             onToggle={() => toggleCheck(dest.country, item)}
           />
         ))}
       </div>
 
-      <div className="stickyfoot" style={{ display: "flex", gap: 8 }}>
-        <span className="tiny" style={{ flex: 1 }}>
-          {t("prep.saved")}
-        </span>
+      <div className="prepfoot">
+        <span className="tiny">{t("prep.saved")}</span>
         <button className="btn" onClick={resetChecks} type="button">
           {t("prep.reset")}
         </button>
@@ -362,7 +219,7 @@ export function PrepSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; 
   );
 }
 
-/* -------------------------------------------------------------------- PI */
+/* --------------------------------------------------------------------- PI */
 type PayState = "idle" | "paying" | "done" | "error" | "no_pi";
 
 export function PiSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; onClose: () => void }) {
@@ -392,7 +249,7 @@ export function PiSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; on
 
   return (
     <Sheet open={open} onClose={onClose} title={t("pi.kick")} className="pisheet">
-      <div className="hero">
+      <div className="pihero">
         <span className="bigpi">π</span>
         <div className="kick">{t("pi.kick")}</div>
         <div className="ti">{t("pi.title")}</div>
@@ -403,46 +260,12 @@ export function PiSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; on
         </div>
       </div>
 
-      <div className="planlist card">
-        <div className="planrow">
-          <span className="plannum">1</span>
-          <span style={{ minWidth: 0 }}>
-            <span className="ti">{t("pi.benefit1")}</span>
-            <span className="ds">
-              {name} · {t("pi.plan1d")}
-            </span>
-          </span>
-        </div>
-        <div className="planrow">
-          <span className="plannum">2</span>
-          <span style={{ minWidth: 0 }}>
-            <span className="ti">{t("pi.benefit2")}</span>
-            <span className="ds">{t("pi.passDesc")}</span>
-          </span>
-        </div>
-        <div className="planrow">
-          <span className="plannum">3</span>
-          <span style={{ minWidth: 0 }}>
-            <span className="ti">{t("pi.benefit3")}</span>
-            <span className="ds">{t("pi.premiumDesc")}</span>
-          </span>
-        </div>
-      </div>
-
-      <div className="section-head">
-        <div className="t">
-          <Icon name="spark" size={13} />
-          {t("pi.preview")}
-        </div>
-        <span className="more">{piUnlocked ? t("pi.unlocked") : t("pi.lockedNote")}</span>
-      </div>
-
-      <div className={`planlist card ${piUnlocked ? "" : "locked"}`}>
+      <div className="planlist">
         {plans.map((p, i) => (
           <div className="planrow" key={i}>
             <span className="plannum">{i + 1}</span>
-            <span style={{ minWidth: 0 }}>
-              <span className="ti">{p.title || t("common.day")}</span>
+            <span className="plantx">
+              <span className="ti">{p.title}</span>
               <span className="ds">
                 {p.spot} · {p.desc}
               </span>
@@ -468,7 +291,6 @@ export function PiSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; on
 
         <button
           className="btn primary block"
-          style={{ marginTop: 9 }}
           onClick={pay}
           disabled={state === "paying" || piUnlocked}
           type="button"
@@ -476,7 +298,7 @@ export function PiSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; on
           <Icon name="wallet" size={15} />
           {state === "paying" ? t("pi.paying") : piUnlocked ? t("pi.unlocked") : t("pi.unlock")}
         </button>
-        <div className="tiny" style={{ marginTop: 8, textAlign: "center" }}>
+        <div className="tiny center" style={{ marginTop: 8 }}>
           {t("pi.demoMode")}
         </div>
       </div>
@@ -484,4 +306,36 @@ export function PiSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; on
   );
 }
 
-export { getDest };
+/* ----------------------------------------------------------------- STATUS */
+export function StatusSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; onClose: () => void }) {
+  const { t, lang, piKrw, piLive } = ctx;
+  const rate = Math.round(piKrw);
+  return (
+    <Sheet open={open} onClose={onClose} title={t("price.live")} className="statsheet">
+      <div className="statbadge">
+        <span className="picoin big">π</span>
+        <div>
+          <div className="pival big">{t("price.onePi", { v: rate })}</div>
+          <div className={`pisrc ${piLive ? "on" : ""}`}>
+            <i className="plive" /> {piLive ? t("price.live") : t("price.ref")}
+          </div>
+        </div>
+      </div>
+      <div className="statrow">
+        <span>1 π</span>
+        <b>≈ {fmtWon(lang, piKrw)}</b>
+      </div>
+      <div className="statrow">
+        <span>{t("price.live")}</span>
+        <b>{piLive ? "OKX · PI/USDT" : t("price.ref")}</b>
+      </div>
+      <p className="section-note">{t("footer.note")}</p>
+      <a className="btn block ghost" href="/credits">
+        {t("my.credits")}
+      </a>
+      <p className="tiny center" style={{ marginTop: 10 }}>
+        {t("app.name")} · {t("app.tag")}
+      </p>
+    </Sheet>
+  );
+}

@@ -7,12 +7,34 @@ export interface LatLng {
 
 const enc = encodeURIComponent;
 
-export function googleTransit(dest: Destination, origin: LatLng): string {
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${dest.lat},${dest.lng}&travelmode=transit`;
+export function googleTransit(dest: Destination, origin: LatLng & { q?: string }): string {
+  const from = origin.q ? enc(origin.q) : `${origin.lat},${origin.lng}`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${from}&destination=${dest.lat},${dest.lng}&travelmode=transit`;
 }
 
-export function googleDrive(dest: Destination, origin: LatLng): string {
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${dest.lat},${dest.lng}&travelmode=driving`;
+export function googleDrive(dest: Destination, origin: LatLng & { q?: string }): string {
+  const from = origin.q ? enc(origin.q) : `${origin.lat},${origin.lng}`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${from}&destination=${dest.lat},${dest.lng}&travelmode=driving`;
+}
+
+/** 자유 입력 도시·장소용 구글 길찾기 */
+export function googleDirText(origin: string, dest: string, mode: "transit" | "driving" | "walking" = "transit"): string {
+  return `https://www.google.com/maps/dir/?api=1&origin=${enc(origin)}&destination=${enc(dest)}&travelmode=${mode}`;
+}
+
+export function googleSearchText(q: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${enc(q)}`;
+}
+
+export function uberText(dest: string): string {
+  return `https://m.uber.com/ul/?action=setPickup&dropoff[formatted_address]=${enc(dest)}`;
+}
+
+export function otaSearchText(q: string) {
+  return {
+    agoda: `https://www.agoda.com/search?textToSearch=${enc(q)}`,
+    booking: `https://www.booking.com/searchresults.html?ss=${enc(q)}&lang=ko`,
+  };
 }
 
 export function googlePlace(lat: number, lng: number, name: string): string {

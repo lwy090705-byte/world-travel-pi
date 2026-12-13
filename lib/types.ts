@@ -3,8 +3,22 @@ import type { Lang } from "./i18n";
 export type L10n = Record<Lang, string>;
 export type Bi = { ko: string; en: string };
 
-export type CountryId = "kr" | "jp" | "us" | "fr" | "gb" | "th" | "vn";
-export type CurrencyCode = "KRW" | "JPY" | "USD" | "EUR" | "GBP" | "THB" | "VND";
+export type CountryId = "kr" | "jp" | "us" | "fr" | "gb" | "th" | "vn" | "au" | "ae" | "eg" | "br";
+export type CurrencyCode =
+  | "KRW"
+  | "JPY"
+  | "USD"
+  | "EUR"
+  | "GBP"
+  | "THB"
+  | "VND"
+  | "AUD"
+  | "AED"
+  | "EGP"
+  | "BRL";
+
+/** 홈 화면 대륙 필터 */
+export type Continent = "kr" | "asia" | "europe" | "na" | "sa" | "oceania" | "mea";
 
 export type TagKey =
   | "oceanView"
@@ -157,6 +171,7 @@ export interface Destination {
   id: string;
   country: CountryId;
   kind: "domestic" | "overseas";
+  continent: Continent;
   lat: number;
   lng: number;
   currency: CurrencyCode;

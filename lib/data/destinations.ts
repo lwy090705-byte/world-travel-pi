@@ -1,4 +1,5 @@
 import type { Bi, CountryId, Destination, L10n } from "../types";
+import { EXTRA_DESTS } from "./extra";
 import { STAYS } from "./stays";
 import { FOODS } from "./foods";
 import { ROUTES } from "./routes";
@@ -11,6 +12,10 @@ const PREP = {
   gb: ["passport", "adapter", "eta", "insurance", "cash", "esim"],
   th: ["passport", "adapter", "showerFilter", "mosquito", "grab", "cash"],
   vn: ["passport", "adapter", "mosquito", "grab", "cash", "esim"],
+  au: ["passport", "adapter", "insurance", "esim", "sunscreen", "hat"],
+  ae: ["passport", "adapter", "insurance", "esim", "cash", "sunscreen"],
+  eg: ["passport", "adapter", "insurance", "cash", "sunscreen", "medicine"],
+  br: ["passport", "adapter", "insurance", "esim", "mosquito", "cash"],
 } as const;
 
 const n = (
@@ -28,7 +33,7 @@ const n = (
   ru: string
 ): L10n => ({ ko, en, ja, zh, es, fr, de, pt, vi, th, id, ru });
 
-type CoreDest = Omit<Destination, "kind" | "currency" | "prep" | "stays" | "foods" | "routes"> & {
+type CoreDest = Omit<Destination, "kind" | "continent" | "currency" | "prep" | "stays" | "foods" | "routes"> & {
   country: CountryId;
 };
 
@@ -455,15 +460,33 @@ const CURRENCY: Record<string, Destination["currency"]> = {
   vn: "VND",
 };
 
-export const DESTINATIONS: Destination[] = CORE.map((d) => ({
-  ...d,
-  kind: d.country === "kr" ? "domestic" : "overseas",
-  currency: CURRENCY[d.country],
-  prep: [...PREP[d.country]],
-  stays: STAYS[d.id],
-  foods: FOODS[d.id],
-  routes: ROUTES[d.id],
-}));
+const CONTINENT: Record<CountryId, Destination["continent"]> = {
+  kr: "kr",
+  jp: "asia",
+  th: "asia",
+  vn: "asia",
+  fr: "europe",
+  gb: "europe",
+  us: "na",
+  au: "oceania",
+  ae: "mea",
+  eg: "mea",
+  br: "sa",
+};
+
+export const DESTINATIONS: Destination[] = [
+  ...CORE.map((d) => ({
+    ...d,
+    kind: (d.country === "kr" ? "domestic" : "overseas") as Destination["kind"],
+    continent: CONTINENT[d.country],
+    currency: CURRENCY[d.country],
+    prep: [...PREP[d.country]],
+    stays: STAYS[d.id],
+    foods: FOODS[d.id],
+    routes: ROUTES[d.id],
+  })),
+  ...EXTRA_DESTS,
+];
 
 export const DEST_BY_ID: Record<string, Destination> = Object.fromEntries(
   DESTINATIONS.map((d) => [d.id, d])

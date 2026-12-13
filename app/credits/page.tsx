@@ -15,6 +15,12 @@ const GROUPS = [
       ["런던 타워브리지", "https://commons.wikimedia.org/w/index.php?search=Tower+Bridge+London"],
       ["뉴욕 맨해튼", "https://commons.wikimedia.org/w/index.php?search=Manhattan+skyline+sunset"],
       ["다낭 용다리", "https://commons.wikimedia.org/w/index.php?search=Da+Nang+Dragon+Bridge"],
+      ["시드니 오페라하우스", "https://commons.wikimedia.org/w/index.php?search=Sydney+Opera+House+Circular+Quay"],
+      ["골드코스트 해변", "https://commons.wikimedia.org/w/index.php?search=Gold+Coast+Queensland+beach+skyline"],
+      ["두바이 스카이라인", "https://commons.wikimedia.org/w/index.php?search=Dubai+skyline+Burj+Khalifa"],
+      ["카이로 기자 피라미드", "https://commons.wikimedia.org/w/index.php?search=Great+Pyramids+Giza"],
+      ["리우 슈가로프", "https://commons.wikimedia.org/w/index.php?search=Rio+de+Janeiro+Sugarloaf+Mountain"],
+      ["상파울루 야경", "https://commons.wikimedia.org/w/index.php?search=Sao+Paulo+skyline"],
     ],
   },
   {
@@ -31,6 +37,10 @@ const GROUPS = [
       ["피시앤칩스 · 애프터눈티 · 로스트", "https://commons.wikimedia.org/w/index.php?search=British+food"],
       ["베이글 · 뉴욕 피자 · 치즈케이크", "https://commons.wikimedia.org/w/index.php?search=New+York+food"],
       ["반미 · 쌀국수 · 반쎄오 · 커피", "https://commons.wikimedia.org/w/index.php?search=Vietnamese+food"],
+      ["미트파이 · 배러먼디 · 플랫화이트", "https://commons.wikimedia.org/w/index.php?search=Australian+food"],
+      ["샤와르마 · 후무스 · 메제", "https://commons.wikimedia.org/w/index.php?search=Middle+Eastern+food"],
+      ["코샤리 · 팔라펠 · 민트티", "https://commons.wikimedia.org/w/index.php?search=Egyptian+food"],
+      ["페이조아다 · 파웅지케이주 · 아사이", "https://commons.wikimedia.org/w/index.php?search=Brazilian+food"],
     ],
   },
   {
@@ -49,8 +59,9 @@ export default function CreditsPage() {
       <h1>사진 출처 · Photo credits</h1>
       <p>
         여행지·음식·숙소 사진은 Wikimedia Commons에서 자유 라이선스(CC BY, CC BY-SA, 퍼블릭 도메인)로 제공되는
-        이미지를 사용했습니다. 강릉·부산·도쿄 일부와 시안용 음식 사진은 시안 제작 이미지입니다. 각 사진의 원본과
-        라이선스는 아래 Commons 링크에서 확인할 수 있습니다.
+        이미지를 사용했습니다. 강릉·부산·도쿄 일부와 시안용 음식 사진은 시안 제작 이미지입니다. 홈 상단의 3D 세계
+        랜드마크 일러스트(세계여행 히어로)는 시안 제작 이미지입니다. 각 사진의 원본과 라이선스는 아래 Commons
+        링크에서 확인할 수 있습니다.
       </p>
       {GROUPS.map((g) => (
         <section key={g.title} style={{ marginTop: 18 }}>
