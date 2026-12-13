@@ -191,7 +191,9 @@ export default function TravelApp() {
                       </span>
                       <button className="glass lang" type="button" onClick={() => setSheet("lang")} aria-label={t("lang.title")}>
                         <Icon name="globe" size={12} />
-                        <span className="langtxt">{LANG_META[lang].name}</span>
+                        <span className="langtxt">
+                          {LANG_META[lang].name.length > 10 ? LANG_META[lang].code : LANG_META[lang].name}
+                        </span>
                         <Icon name="down" size={9} />
                       </button>
                       <button

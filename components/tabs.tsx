@@ -569,7 +569,7 @@ export function PlanTab({ ctx }: { ctx: AppCtx }) {
           <Icon name="spark" size={12} />
         </span>
         <b className="shtitle">{t("pi.preview")}</b>
-        <span className="shcount">{piUnlocked ? t("pi.unlocked") : t("pi.lockedNote")}</span>
+        <span className="shcount">{piUnlocked ? t("pi.unlocked") : t("pi.price")}</span>
       </div>
 
       <div className={`planlist ${piUnlocked ? "" : "locked"}`}>
