@@ -57,6 +57,10 @@ export interface AppCtx {
   toggleCheck: (country: string, item: PrepItemKey) => void;
   piUnlocked: boolean;
   unlockPi: () => void;
+  /** 일정·프리미엄이 가리키는 여행지 — 검색으로 연 도시면 planPlace, 아니면 null */
+  planPlace: Place | null;
+  /** 프리미엄 잠금 키 (데이터셋 도시 id 또는 place:<id>) */
+  planKey: string;
   resetChecks: () => void;
   setOrigin: (o: OriginPoint) => void;
   openRoute: (destId?: string, mode?: RouteMode) => void;

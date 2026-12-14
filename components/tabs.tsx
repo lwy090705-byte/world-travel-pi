@@ -7,8 +7,7 @@ import { CheckRow, Flag, Ring } from "./ui";
 import { DESTINATIONS, exactDest as exactDestOf, getDest, matchDests, PREP_BY_COUNTRY } from "@/lib/data/destinations";
 import { FESTIVALS, festivalsFor } from "@/lib/data/festivals";
 import { prepWhyKey } from "@/lib/data/prep";
-import { buildBudget, buildItinerary, rideAppName, transitPass } from "@/lib/itinerary";
-import { fallbackPhoto, fareEstimateKrw, flightEstimateMin, driveEstimateMin, domesticFareKrw, haversineKm, isDomesticPlace, needsFlight, prepForCc, rideApps, type Place, type RideApp } from "@/lib/place";
+import { fallbackPhoto, fareEstimateKrw, flightEstimateMin, driveEstimateMin, domesticFareKrw, placeTravel, prepForCc, rideApps, type Place, type RideApp } from "@/lib/place";
 import {
   fmtDuration,
   fmtMoney,
@@ -27,6 +26,7 @@ import {
   googleDirPlace,
   googleFlights,
   googleFlightsToCity,
+  webSearchText,
   googlePlaceView,
   grabHome,
   grabTransport,
@@ -54,6 +54,7 @@ import {
 import { LANG_META } from "@/lib/i18n";
 import type { Continent, Destination, PrepItemKey } from "@/lib/types";
 import type { AppCtx, RouteMode } from "./context";
+export { PlanTab } from "./plan";
 
 /* --------------------------------------------------------------- popular */
 const POPULAR = [
@@ -512,189 +513,7 @@ export function ExploreTab({ ctx }: { ctx: AppCtx }) {
   );
 }
 
-/* -------------------------------------------------------------------- PLAN */
-export function PlanTab({ ctx }: { ctx: AppCtx }) {
-  const { t, lang, dest, checks, toggleCheck, resetChecks, piUnlocked, openSheet, money, points, pointsCost, spendPoints } = ctx;
-  const done = dest.prep.filter((i) => checks[`${dest.country}:${i}`]).length;
-  const total = dest.prep.length;
-  const pct = total ? (done / total) * 100 : 0;
-  const name = dest.name[lang] || dest.name.en;
-  const plan = buildItinerary(dest, t, lang);
-  const budget = buildBudget(dest, t, fmtMoney, money, lang);
-  const pass = transitPass(dest);
-
-  return (
-    <div className="page">
-      <div className="pagehead">
-        <div className="ti">
-          <span className="pico">
-            <Icon name="cal" size={15} />
-          </span>
-          {t("plan.title")}
-        </div>
-        <div className="sub">{t("plan.sub")}</div>
-      </div>
-
-      <div className="prephero">
-        <div className="prepheroTop">
-          <div>
-            <div className="kick">
-              <Icon name="shield" size={11} /> {t("prep.kick")}
-            </div>
-            <div className="ti">
-              <Flag code={dest.country} /> {t(`country.${dest.country}`)} · {name}
-            </div>
-            <div className="ds">{t("prep.sub", { country: t(`country.${dest.country}`) })}</div>
-          </div>
-          <Ring done={done} total={total} size={52} />
-        </div>
-        <div className="progress">
-          <i style={{ width: `${pct}%` }} />
-        </div>
-        <div className="cnt">
-          <span>{t("prep.progress", { done, total })}</span>
-          <span>{done === total && total > 0 ? t("prep.allDone") : t("prep.items", { n: total })}</span>
-        </div>
-      </div>
-
-      <div className="checklist card">
-        {dest.prep.map((item) => (
-          <CheckRow
-            key={item}
-            on={!!checks[`${dest.country}:${item}`]}
-            name={t(`item.${item}` as const)}
-            why={t(prepWhyKey(dest.country, item))}
-            onToggle={() => toggleCheck(dest.country, item)}
-          />
-        ))}
-      </div>
-      <div className="prepfoot">
-        <span className="tiny">{t("prep.saved")}</span>
-        <button className="btn" onClick={resetChecks} type="button">
-          {t("prep.reset")}
-        </button>
-      </div>
-
-      <button className="piband" onClick={() => openSheet("pi")} type="button">
-        <span className="pimark">π</span>
-        <span className="kick">{t("pi.kick")}</span>
-        <span className="ti">{t("pi.title")}</span>
-        <span className="ds">{piUnlocked ? t("pi.restore") : t("pi.desc")}</span>
-        <span className="pifoot">
-          <span className="price num">{t("pi.price")}</span>
-          <span className="go">
-            {piUnlocked ? t("pi.unlocked") : t("pi.unlock")} <Icon name="chev" size={9} />
-          </span>
-        </span>
-      </button>
-
-      {!piUnlocked ? (
-        <>
-          <div className="pointsplit">
-            <span>{t("plan.or")}</span>
-          </div>
-          <button
-            className="pointsrow"
-            type="button"
-            disabled={points < pointsCost}
-            onClick={() => spendPoints()}
-          >
-            <span className="picop">P</span>
-            <span className="prtx">
-              <b>{t("plan.pointsUnlock")}</b>
-              <small>
-                {points >= pointsCost ? `${points}P` : `${t("my.needPoints", { n: pointsCost - points })} · ${points}/${pointsCost}P`}
-              </small>
-            </span>
-            <span className="prgo">
-              {points >= pointsCost ? <Icon name="chev" size={10} /> : <Icon name="wallet" size={12} />}
-            </span>
-          </button>
-        </>
-      ) : null}
-
-      <div className="sechead">
-        <span className="shico gold">
-          <Icon name="spark" size={12} />
-        </span>
-        <b className="shtitle">{t("pi.preview")}</b>
-        <span className="shcount">{piUnlocked ? t("pi.unlocked") : t("pi.price")}</span>
-      </div>
-
-      <div className={`planlist ${piUnlocked ? "" : "locked"}`}>
-        {plan.map((d, i) => (
-          <div className="dayblock" key={i}>
-            <div className="dayhead">
-              <span className="plannum">{i + 1}</span>
-              <span className="daytx">
-                <b>{d.title}</b>
-                <small>{d.desc}</small>
-              </span>
-              {piUnlocked ? <Icon name="check" size={12} className="okmark" /> : <Icon name="info" size={12} className="lockmark" />}
-            </div>
-            {piUnlocked ? (
-              <div className="slots">
-                {d.slots.map((slot, j) => (
-                  <div className={`slot ${slot.kind}`} key={j}>
-                    <span className="stime num">{slot.time}</span>
-                    <span className="stitle">{slot.title}</span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ))}
-      </div>
-
-      {piUnlocked ? (
-        <>
-          <div className="sechead">
-            <span className="shico gold">
-              <Icon name="wallet" size={12} />
-            </span>
-            <b className="shtitle">{t("plan.budget")}</b>
-            <span className="shcount">{budget.localTotal}</span>
-          </div>
-          <div className="costcard">
-            {budget.rows.map((r) => (
-              <div className="costrow" key={r.key}>
-                <span className="ct">
-                  <span className="lb">{r.label}</span>
-                </span>
-                <span className="val num">{r.value}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="sechead">
-            <span className="shico blue">
-              <Icon name="bus" size={12} />
-            </span>
-            <b className="shtitle">{t("plan.transitTips")}</b>
-          </div>
-          <div className="tipbox">
-            <Icon name="info" size={13} />
-            <span>
-              {t("plan.tipPass", { pass })}
-              <br />
-              {t("plan.tipApp", { app: rideAppName(dest) })}
-              <br />
-              {t("plan.tipMarket")}
-            </span>
-          </div>
-        </>
-      ) : (
-        <p className="section-note">{t("pi.lockedNote")}</p>
-      )}
-
-      <button className="btn primary block" type="button" onClick={() => openSheet("pi")}>
-        <Icon name="wallet" size={14} />
-        {piUnlocked ? t("pi.unlocked") : t("pi.unlock")}
-      </button>
-      <p className="datanote">{t("footer.note")}</p>
-    </div>
-  );
-}
+/* 일정 탭은 검색 도시도 그릴 수 있게 components/plan.tsx 로 옮겼다 */
 
 /* ---------------------------------------------------------------------- MY */
 export function MyTab({ ctx }: { ctx: AppCtx }) {
@@ -852,6 +671,28 @@ export function MyTab({ ctx }: { ctx: AppCtx }) {
         <span className="metx">
           <b>{t("my.credits")}</b>
           <small>Wikimedia Commons · Pretendard</small>
+        </span>
+        <Icon name="chev" size={11} className="mechev" />
+      </a>
+
+      <a className="merow" href="/privacy">
+        <span className="meico">
+          <Icon name="shield" size={14} />
+        </span>
+        <span className="metx">
+          <b>{t("my.privacy")}</b>
+          <small>The More Co., Ltd.</small>
+        </span>
+        <Icon name="chev" size={11} className="mechev" />
+      </a>
+
+      <a className="merow" href="/terms">
+        <span className="meico">
+          <Icon name="info" size={14} />
+        </span>
+        <span className="metx">
+          <b>{t("my.terms")}</b>
+          <small>The More Co., Ltd.</small>
         </span>
         <Icon name="chev" size={11} className="mechev" />
       </a>
@@ -1394,13 +1235,10 @@ function PlaceRoute({
 }) {
   const { t, lang, origin, originName, checks, toggleCheck, money, moneyRange } = ctx;
   const units = { hour: t("common.hour"), min: t("common.min") };
-  const cc = (place.cc ?? "").toLowerCase();
-  const hasLL = typeof place.lat === "number" && typeof place.lon === "number";
-  const km = hasLL ? haversineKm(origin, { lat: place.lat as number, lon: place.lon as number }) : 0;
-  /* 해외(항공) 구간인지 — 국내여도 300km가 넘으면 항공편 안내 */
-  const intl = needsFlight(cc, km);
-  /* 국내 이동(자동차·고속버스)으로 계산할지 — cc가 비어 있어도 300km 이내면 국내 */
-  const kr = isDomesticPlace(cc) || (!intl && hasLL);
+  const travel = placeTravel(place, origin);
+  const { cc, kr, intl, farDomestic } = travel;
+  const hasLL = travel.hasLL;
+  const km = travel.km;
   const mins = kr ? driveEstimateMin(km) : flightEstimateMin(km);
   const fare = fareEstimateKrw(km);
   const domFare = kr ? domesticFareKrw(km) : null;
@@ -1409,10 +1247,30 @@ function PlaceRoute({
   const done = prep.filter((i) => checks[`${cc}:${i}`]).length;
   const ota = otaSearchText(place.name);
   const from = origin.q ?? originName;
-  const placeCountry = place.country || t("search.worldwide");
+  const placeCountry = kr ? t("search.domestic") : place.country || t("search.worldwide");
   const driveMin = km > 0 ? driveEstimateMin(km) : 0;
   const depCode = departureAirport(origin.id);
   const hero = place.img || fallbackPhoto(cc);
+
+  /* 이름만으로 열린 장소(좌표·국가 없음) — 여행지로 확인되지 않으면 안내만 */
+  if (!hasLL && !cc) {
+    return (
+      <div className="freeroute">
+        <div className="tipbox">
+          <Icon name="info" size={13} />
+          <span>
+            <b>{t("search.noResult")}</b>
+            <br />
+            {t("search.freeNote")}
+          </span>
+        </div>
+        <a className="googlebtn" href={googleDirText(from, place.name, "transit")} target="_blank" rel="noreferrer">
+          <Icon name="map" size={15} />
+          Google Maps · {t("common.open")}
+        </a>
+      </div>
+    );
+  }
 
   const rideTile = (app: RideApp) => {
     const cfg: Record<RideApp, { nm: string; sub: string; color: string; fg: string; letter: string; href: string }> = {
@@ -1479,7 +1337,7 @@ function PlaceRoute({
         <div className="rstat">
           <span>{t("dest.min")}</span>
           <b className="num">{hasLL ? fmtDuration(mins, units) : "—"}</b>
-          {hasLL ? <em className="rsub">{kr ? t("place.domesticEst") : t("place.flightEst")}</em> : null}
+          {hasLL ? <em className="rsub">{farDomestic ? t("plan.domesticFarEst") : kr ? t("place.domesticEst") : t("place.flightEst")}</em> : null}
         </div>
         <div className="rstat">
           <span>{t("dest.fare")}</span>
@@ -1507,6 +1365,28 @@ function PlaceRoute({
             <Icon name="chev" size={7} />
           </a>
         </div>
+      ) : null}
+
+      {/* 국내 원거리(울릉도 등) — ICN 항공권 대신 김포 출발·여객선 안내 */}
+      {farDomestic ? (
+        <>
+          <div className="flightseg">
+            <span className="fico">
+              <Icon name="plane" size={16} />
+            </span>
+            <span className="ftx">
+              <b>{t("place.domesticAir")}</b>
+              <small>{t("place.domesticAirNote")}</small>
+            </span>
+            <a className="flightbtn fbook" href={googleFlights("GMP", place.name, lang)} target="_blank" rel="noreferrer">
+              <Icon name="plane" size={9} /> {t("transit.bookFlight")}
+              <Icon name="chev" size={7} />
+            </a>
+          </div>
+          <a className="googlebtn" href={webSearchText(`${place.name} ${t("place.ferry")}`)} target="_blank" rel="noreferrer">
+            <Icon name="map" size={15} /> {t("place.ferry")} · {t("common.open")}
+          </a>
+        </>
       ) : null}
 
       <div className="modetabs" role="tablist" aria-label={t("route.title")}>
@@ -1578,7 +1458,7 @@ function PlaceRoute({
               <div className="k">
                 <Icon name="clock" size={11} /> {t("drive.time")}
               </div>
-              <div className="v num">{hasLL && km <= 1500 ? fmtDuration(driveMin, units) : "—"}</div>
+              <div className="v num">{hasLL && km <= 1500 && !farDomestic ? fmtDuration(driveMin, units) : "—"}</div>
               <div className="s">{kr ? t("place.domesticEst") : t("common.estimate")}</div>
             </div>
           </div>

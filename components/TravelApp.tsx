@@ -11,6 +11,7 @@ import { getDest } from "@/lib/data/destinations";
 import { fmtLocalMoney, fmtLocalRange, fmtPiRate, FX_FALLBACK, type Fx } from "@/lib/currency";
 import { pickL } from "@/lib/format";
 import type { Place } from "@/lib/place";
+import { initPiWhenReady } from "@/lib/pi";
 import type { PrepItemKey } from "@/lib/types";
 
 const LS = {
@@ -21,6 +22,7 @@ const LS = {
   pi: "wt_pi_v1",
   user: "wt_user_v1",
   ledger: "wt_ledger_v1",
+  place: "wt_place_v1",
 };
 
 const DEFAULT_ORIGIN: OriginPoint = { ...ORIGINS[0] };
@@ -86,6 +88,8 @@ export default function TravelApp() {
   const [view, setView] = useState<"tabs" | "route">("tabs");
   const [routeMode, setRouteMode] = useState<RouteMode>("transit");
   const [customPlace, setCustomPlace] = useState<Place | null>(null);
+  /** 일정·마이 탭이 기준으로 삼는 여행지 (검색 도시면 그 도시) */
+  const [planPlace, setPlanPlace] = useState<Place | null>(null);
   const [destDraft, setDestDraft] = useState<string | null>(null);
   const [piKrw, setPiKrw] = useState(FALLBACK_PI_KRW);
   const [piLive, setPiLive] = useState(false);
@@ -111,6 +115,8 @@ export default function TravelApp() {
       if (u) setAccountState(JSON.parse(u) as PiAccount);
       const lg = localStorage.getItem(LS.ledger);
       if (lg) setLedger(JSON.parse(lg) as Ledger);
+      const pl = localStorage.getItem(LS.place);
+      if (pl) setPlanPlace(JSON.parse(pl) as Place);
     } catch {
       /* storage may be unavailable in private mode */
     }
@@ -128,12 +134,19 @@ export default function TravelApp() {
       localStorage.setItem(LS.ledger, JSON.stringify(ledger));
       if (account) localStorage.setItem(LS.user, JSON.stringify(account));
       else localStorage.removeItem(LS.user);
+      if (planPlace) localStorage.setItem(LS.place, JSON.stringify(planPlace));
+      else localStorage.removeItem(LS.place);
     } catch {
       /* ignore quota errors */
     }
     document.documentElement.lang = lang;
     document.documentElement.dir = "ltr";
-  }, [hydrated, lang, destId, origin, checks, piMap, ledger, account]);
+  }, [hydrated, lang, destId, origin, checks, piMap, ledger, account, planPlace]);
+
+  /* Pi SDK — Pi Browser에서 스크립트가 붙으면 Pi.init({version:"2.0"}) */
+  useEffect(() => {
+    initPiWhenReady();
+  }, []);
 
   /* live π ⇄ KRW rate + FX rates for the 12 local currencies */
   useEffect(() => {
@@ -156,6 +169,8 @@ export default function TravelApp() {
 
   const t = useMemo(() => makeT(lang), [lang]);
   const dest = getDest(destId);
+  /** 일정·프리미엄 잠금 키 — 검색 도시는 place:<id> 로 따로 저장된다 */
+  const planKey = planPlace ? `place:${planPlace.id}` : destId;
 
   const money = useCallback((krw: number) => fmtLocalMoney(lang, krw, fx), [lang, fx]);
   const moneyRange = useCallback((low: number, high: number) => fmtLocalRange(lang, low, high, fx), [lang, fx]);
@@ -186,7 +201,7 @@ export default function TravelApp() {
     });
   }, []);
   const resetChecks = useCallback(() => setChecks({}), []);
-  const unlockPi = useCallback(() => setPiMap((prev) => ({ ...prev, [destId]: true })), [destId]);
+  const unlockPi = useCallback(() => setPiMap((prev) => ({ ...prev, [planKey]: true })), [planKey]);
 
   /* ---- 포인트: π 계정이 있으면 계정별, 없으면 guest 로 이 기기에 저장 ---- */
   const ledgerKey = account?.uid ?? "guest";
@@ -211,9 +226,9 @@ export default function TravelApp() {
       ...prev,
       [ledgerKey]: { ...(prev[ledgerKey] ?? { last: "", streak: 0 }), points: (prev[ledgerKey]?.points ?? 0) - POINTS_COST },
     }));
-    setPiMap((prev) => ({ ...prev, [destId]: true }));
+    setPiMap((prev) => ({ ...prev, [planKey]: true }));
     return true;
-  }, [ledger, ledgerKey, destId]);
+  }, [ledger, ledgerKey, planKey]);
 
   const savedPlans = Object.values(piMap).filter(Boolean).length;
 
@@ -225,7 +240,10 @@ export default function TravelApp() {
   };
 
   const openRoute = useCallback((id?: string, mode?: RouteMode) => {
-    if (id) setDestId(id);
+    if (id) {
+      setDestId(id);
+      setPlanPlace(null);
+    }
     setCustomPlace(null);
     setDestDraft(null);
     setRouteMode(mode ?? "transit");
@@ -243,6 +261,8 @@ export default function TravelApp() {
 
   const openPlace = useCallback((p: Place) => {
     setCustomPlace(p);
+    /* 좌표가 있는 검색 결과만 일정·마이 탭의 기준 여행지로 삼키다 */
+    if (typeof p.lat === "number" && typeof p.lon === "number") setPlanPlace(p);
     setDestDraft(null);
     setRouteMode("transit");
     setView("route");
@@ -287,8 +307,10 @@ export default function TravelApp() {
     openSheet,
     checks,
     toggleCheck,
-    piUnlocked: !!piMap[destId],
+    piUnlocked: !!piMap[planKey],
     unlockPi,
+    planPlace,
+    planKey,
     resetChecks,
     setOrigin: (o) => {
       setOrigin(o);

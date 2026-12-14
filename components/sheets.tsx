@@ -8,7 +8,7 @@ import { prepWhyKey } from "@/lib/data/prep";
 import { LANG_META, LANGS, type Lang } from "@/lib/i18n";
 import { pickBi, pickL } from "@/lib/format";
 import { ORIGINS } from "@/lib/links";
-import { authenticatePi, inPiBrowser, unlockWithPi } from "@/lib/pi";
+import { authenticatePi, unlockWithPi, usePiReady } from "@/lib/pi";
 import type { AppCtx, OriginPoint } from "./context";
 
 /* ------------------------------------------------------------------ LANG */
@@ -245,26 +245,36 @@ export function PrepSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; 
 type PayState = "idle" | "paying" | "done" | "error" | "no_pi";
 
 export function PiSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; onClose: () => void }) {
-  const { t, lang, dest, piUnlocked, unlockPi } = ctx;
+  const { t, lang, dest, planPlace, planKey, piUnlocked, unlockPi } = ctx;
   const [state, setState] = useState<PayState>("idle");
-  const name = dest.name[lang] || dest.name.en;
-  const hasPi = typeof window !== "undefined" && inPiBrowser();
+  const [msg, setMsg] = useState("");
+  const name = planPlace ? planPlace.name : dest.name[lang] || dest.name.en;
+  const hasPi = usePiReady();
 
-  const plans = [
-    { title: t("pi.plan1"), desc: t("pi.plan1d"), spot: pickBi(lang, dest.piSpots[0]) },
-    { title: t("pi.plan2"), desc: t("pi.plan2d"), spot: pickBi(lang, dest.piSpots[1]) },
-    { title: t("pi.plan3"), desc: t("pi.plan3d"), spot: pickBi(lang, dest.piSpots[2]) },
-  ];
+  const spots = planPlace
+    ? [t("plan.spotCenter"), t("plan.spotNature"), t("plan.spotMarket")]
+    : dest.piSpots.slice(0, 3).map((s) => pickBi(lang, s));
+  const planKeys = ["pi.plan1", "pi.plan2", "pi.plan3"] as const;
+  const planDescs = ["pi.plan1d", "pi.plan2d", "pi.plan3d"] as const;
+  const plans = planKeys.map((k, i) => ({
+    title: t(k),
+    desc: t(planDescs[i]),
+    spot: spots[i % Math.max(1, spots.length)] ?? "",
+  }));
 
   async function pay() {
     setState("paying");
-    const r = await unlockWithPi(dest.id, `${name} premium plan`);
+    setMsg("");
+    const r = await unlockWithPi(planKey, `${name} premium plan`);
     if (r.ok) {
       setState("done");
       unlockPi();
     } else if (r.reason === "no_pi") {
       setState("no_pi");
+    } else if (r.reason === "cancel") {
+      setState("idle");
     } else {
+      setMsg(r.message ?? "");
       setState("error");
     }
   }
@@ -308,7 +318,15 @@ export function PiSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean; on
             {t("pi.needPiDesc")}
           </div>
         ) : state === "error" ? (
-          <div className="pi-status warn">{t("pi.failed")}</div>
+          <div className="pi-status warn">
+            {t("pi.failed")}
+            {msg ? (
+              <>
+                <br />
+                {t("pi.verifyFailed")}
+              </>
+            ) : null}
+          </div>
         ) : null}
 
         <button
@@ -334,7 +352,7 @@ export function LoginSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean;
   const [nick, setNick] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const hasPi = typeof window !== "undefined" && inPiBrowser();
+  const hasPi = usePiReady();
 
   async function loginWithPi() {
     setBusy(true);
@@ -396,6 +414,7 @@ export function LoginSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean;
             </button>
           ) : (
             <>
+              <div className="pi-status warn">{t("pi.previewOnly")}</div>
               <p className="loginnote">{t("pi.loginDemo")}</p>
               <label className="nickfield">
                 <span>{t("pi.nick")}</span>

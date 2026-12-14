@@ -4082,3 +4082,148 @@ body {
     max-width: 60px;
   }
 }
+
+/* ------------------------------------------------- 개인정보처리방침 · 이용약관 */
+.legal {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px 18px 64px;
+  background: var(--canvas);
+  min-height: 100dvh;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.legalbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 0 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+
+.legalback {
+  font-weight: 900;
+  color: var(--blue-deep);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.legallang {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.legallang button {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.legallang button.on {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.legalart h1 {
+  font-size: 21px;
+  font-weight: 900;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.legaldate {
+  color: var(--muted);
+  font-size: 11.5px;
+  margin-bottom: 12px;
+}
+
+.legalintro {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.legalart section {
+  margin-bottom: 14px;
+}
+
+.legalart h2 {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+  margin-bottom: 3px;
+}
+
+.legalart p {
+  margin: 0;
+}
+
+.legalbiz {
+  margin-top: 22px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.legalbiz dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+
+.legalbiz dt {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.legalbiz dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.legalbiz a {
+  color: var(--blue-deep);
+}
+
+.legalurl {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.legalfoot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.legalfoot a {
+  color: var(--blue-deep);
+  text-decoration: none;
+}

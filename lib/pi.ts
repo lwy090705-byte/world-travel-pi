@@ -1,11 +1,13 @@
 /**
- * Pi Network SDK bridge (scaffold).
+ * Pi Network SDK bridge.
  *
- * In the Pi Browser, Pi.authenticate + Pi.createPayment are available. In a
- * regular browser window.Pi is undefined, so the UI shows a preview notice
- * instead of a payment. Server-side approval/completion routes live under
- * app/api/pi/* and read PI_API_KEY from the environment.
+ * Pi Browser does not inject window.Pi by itself: the page must load
+ * https://sdk.minepi.com/pi-sdk.js (app/layout.tsx) and call Pi.init() once.
+ * Server-side approval/completion routes live under app/api/pi/* and read
+ * PI_API_KEY from the environment.
  */
+
+import { useEffect, useState } from "react";
 
 export interface PiUser {
   uid: string;
@@ -37,17 +39,60 @@ declare global {
   }
 }
 
+/** SDK는 Pi Browser에서만 주입된다 (일반 브라우저에서는 undefined) */
 export function inPiBrowser(): boolean {
   return typeof window !== "undefined" && !!window.Pi;
+}
+
+export function piSandbox(): boolean {
+  return process.env.NEXT_PUBLIC_PI_SANDBOX === "true";
 }
 
 export function initPi(): void {
   if (typeof window === "undefined" || !window.Pi?.init) return;
   try {
-    window.Pi.init({ version: "2.0", sandbox: false });
+    window.Pi.init({ version: "2.0", sandbox: piSandbox() });
   } catch {
     /* the SDK ignores repeated init calls */
   }
+}
+
+/** 앱 로드 직후 SDK 스크립트가 붙을 때까지 잠깐 기다렸다가 Pi.init 을 부른다 */
+export function initPiWhenReady(timeoutMs = 5000): void {
+  if (typeof window === "undefined") return;
+  if (window.Pi?.init) {
+    initPi();
+    return;
+  }
+  const started = Date.now();
+  const timer = window.setInterval(() => {
+    if (window.Pi?.init || Date.now() - started > timeoutMs) {
+      window.clearInterval(timer);
+      initPi();
+    }
+  }, 150);
+}
+
+/** SDK 스크립트가 늦게 붙어도 로그인 버튼 상태가 따라가도록 하는 훅 */
+export function usePiReady(pollMs = 5000): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (inPiBrowser()) {
+      setReady(true);
+      return;
+    }
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      if (window.Pi) {
+        setReady(true);
+        window.clearInterval(timer);
+      } else if (Date.now() - started > pollMs) {
+        window.clearInterval(timer);
+      }
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [pollMs]);
+  return ready;
 }
 
 export type PiAuthResult =
@@ -56,13 +101,13 @@ export type PiAuthResult =
 
 /**
  * Pi.authenticate 로 사용자 이름을 받아 온다. Pi Browser 밖에서는 no_pi 를 돌려주고
- * 화면은 닉네임 미리보기로 대신한다.
+ * 화면은 체험용 닉네임으로 대신한다.
  */
 export async function authenticatePi(): Promise<PiAuthResult> {
   if (!inPiBrowser() || !window.Pi) return { ok: false, reason: "no_pi" };
   initPi();
   try {
-    const res = await window.Pi.authenticate(["username", "payments"], () => undefined);
+    const res = await window.Pi.authenticate(["username", "payments"], resolveIncompletePayment);
     const user = res?.user;
     if (!user?.uid) return { ok: false, reason: "error" };
     return { ok: true, user: { uid: user.uid, username: user.username ?? "" } };
@@ -73,16 +118,37 @@ export async function authenticatePi(): Promise<PiAuthResult> {
   }
 }
 
+/** 결제 도중 닫힌(incomplete) 결제 — txid가 있으면 서버에 완료를 알린다 */
+async function resolveIncompletePayment(payment: unknown): Promise<void> {
+  const p = payment as { identifier?: string; transaction?: { txid?: string } } | null;
+  const paymentId = p?.identifier ?? "";
+  const txid = p?.transaction?.txid ?? "";
+  if (!paymentId || !txid) return;
+  try {
+    await fetch("/api/pi/complete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ paymentId, txid }),
+    });
+  } catch {
+    /* 다음 결제 시 Pi 플랫폼이 다시 알려 준다 */
+  }
+}
+
 export type PiResult =
   | { ok: true; paymentId: string; txid: string }
   | { ok: false; reason: "no_pi" | "cancel" | "error"; message?: string };
 
-export async function unlockWithPi(destId: string, memo: string): Promise<PiResult> {
+/**
+ * π 1.5 결제. 서버 승인(approve)·완료(complete)가 모두 200 일 때만 ok 를 돌려주므로
+ * 화면은 이 결과로만 잠금을 열어야 한다 (가짜 해제 방지).
+ */
+export async function unlockWithPi(key: string, memo: string): Promise<PiResult> {
   if (!inPiBrowser() || !window.Pi) return { ok: false, reason: "no_pi" };
   initPi();
 
   try {
-    await window.Pi.authenticate(["payments"], () => undefined);
+    await window.Pi.authenticate(["payments"], resolveIncompletePayment);
   } catch (e) {
     return { ok: false, reason: "error", message: (e as Error)?.message };
   }
@@ -99,31 +165,48 @@ export async function unlockWithPi(destId: string, memo: string): Promise<PiResu
       {
         amount: 1.5,
         memo,
-        metadata: { destId, product: "world-travel-premium" },
+        metadata: { key, destId: key, product: "world-travel-premium" },
       },
       {
         onReadyForServerApproval: async (paymentId) => {
           try {
-            await fetch("/api/pi/approve", {
+            const res = await fetch("/api/pi/approve", {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({ paymentId }),
             });
-          } catch {
-            /* surfaced through onError from the SDK when approval fails */
+            const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+            if (!res.ok || data?.ok === false) {
+              done({
+                ok: false,
+                reason: "error",
+                message: data?.message ?? `approve failed (${res.status})`,
+              });
+            }
+          } catch (e) {
+            done({ ok: false, reason: "error", message: (e as Error)?.message });
           }
         },
         onReadyForServerCompletion: async (paymentId, txid) => {
           try {
-            await fetch("/api/pi/complete", {
+            const res = await fetch("/api/pi/complete", {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({ paymentId, txid }),
             });
-          } catch {
-            /* completion retry is handled by the Pi platform */
+            const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+            if (!res.ok || data?.ok === false) {
+              done({
+                ok: false,
+                reason: "error",
+                message: data?.message ?? `complete failed (${res.status})`,
+              });
+              return;
+            }
+            done({ ok: true, paymentId, txid });
+          } catch (e) {
+            done({ ok: false, reason: "error", message: (e as Error)?.message });
           }
-          done({ ok: true, paymentId, txid });
         },
         onCancel: () => done({ ok: false, reason: "cancel" }),
         onError: (error) => done({ ok: false, reason: "error", message: error?.message }),

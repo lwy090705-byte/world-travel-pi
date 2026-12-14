@@ -29,15 +29,24 @@ const PASS: Record<string, string> = {
   za: "MyCiTi",
 };
 
+export function transitPassFor(cc?: string): string {
+  return PASS[(cc ?? "").toLowerCase()] ?? "Grab";
+}
+
 export function transitPass(dest: Destination): string {
-  return PASS[dest.country] ?? "Grab";
+  return transitPassFor(dest.country);
+}
+
+export function rideAppNameFor(cc?: string): string {
+  const c = (cc ?? "").toLowerCase();
+  if (c === "kr") return "카카오 T";
+  if (["th", "vn", "id", "sg", "my", "ph"].includes(c)) return "Grab";
+  if (["cn", "tw"].includes(c)) return "디디추싱 · Uber";
+  return "Uber";
 }
 
 export function rideAppName(dest: Destination): string {
-  if (dest.country === "kr") return "카카오 T";
-  if (["th", "vn", "id", "sg", "my", "ph"].includes(dest.country)) return "Grab";
-  if (["cn", "tw"].includes(dest.country)) return "디디추싱 · Uber";
-  return "Uber";
+  return rideAppNameFor(dest.country);
 }
 
 export interface PlanSlot {

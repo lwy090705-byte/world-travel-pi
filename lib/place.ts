@@ -121,6 +121,44 @@ export function isDomesticPlace(cc?: string): boolean {
   return (cc ?? "").toLowerCase() === "kr";
 }
 
+/**
+ * 검색 결과의 실효 국가 코드.
+ * 위키백과·OSM 결과에 국가 코드가 비어 오는 경우가 있어, 서울에서 300km 이내면
+ * 국내(kr)로 본다. (통영·울릉도처럼 cc가 비어 오는 국내 검색 도시 보정)
+ */
+export function effectiveCc(cc?: string, km = 0): string {
+  const c = (cc ?? "").toLowerCase();
+  if (c) return c;
+  return km > 0 && km <= INTL_MIN_KM ? "kr" : "";
+}
+
+/** 국내 여행지로 계산할지 (cc가 비어도 300km 이내면 국내) */
+export function isKrPlace(cc?: string, km = 0): boolean {
+  return effectiveCc(cc, km) === "kr";
+}
+
+export interface PlaceTravel {
+  hasLL: boolean;
+  km: number;
+  cc: string;
+  kr: boolean;
+  intl: boolean;
+  farDomestic: boolean;
+}
+
+/** 검색한 장소의 거리·국내/해외 판정을 한 곳에서 계산한다 */
+export function placeTravel(
+  place: Place,
+  origin: { lat: number; lng?: number; lon?: number }
+): PlaceTravel {
+  const hasLL = typeof place.lat === "number" && typeof place.lon === "number";
+  const km = hasLL ? haversineKm(origin, { lat: place.lat as number, lon: place.lon as number }) : 0;
+  const cc = effectiveCc(place.cc, km);
+  const kr = cc === "kr";
+  const intl = !kr && needsFlight(cc, km);
+  return { hasLL, km, cc, kr, intl, farDomestic: kr && km > INTL_MIN_KM };
+}
+
 /** 국내 자동차·고속버스 예상 소요(분) — 평균 70km/h */
 export function driveEstimateMin(km: number): number {
   if (km <= 0) return 0;

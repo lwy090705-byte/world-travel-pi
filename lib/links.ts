@@ -49,6 +49,11 @@ export function googleSearchText(q: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${enc(q)}`;
 }
 
+/** 일반 웹 검색 (여객선 시간표처럼 지도에 없는 정보) */
+export function webSearchText(q: string): string {
+  return `https://www.google.com/search?q=${enc(q)}`;
+}
+
 /* ---------- 좌표 기반(세계 검색 결과) ---------- */
 const fromParam = (o: LatLng & { q?: string }) => (o.q ? enc(o.q) : `${o.lat},${o.lng}`);
 

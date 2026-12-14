@@ -77,8 +77,12 @@ for (const h of CITY_HINTS) {
 
 /* ---------------------------------------------------------------- 도시 사진 */
 const PHOTO_CACHE = new Map<string, { img: string; page: string } | null>();
-/* 지도·깃발·로고 같은 대표 이미지는 사진이 아니므로 건너뛴다 */
-const BAD_PHOTO = /(locator|location|_map\b|\bmap\b|flag|logo|coat[\s_]of[\s_]arms|emblem|seal|\.svg|\.gif)/i;
+/**
+ * 지도·도표·깃발·로고·문장 같은 그림은 대표 사진이 아니므로 건너뛴다.
+ * (산토리니의 GR_Thira.PNG 같은 지도 PNG, locator map, .svg 등)
+ */
+const BAD_PHOTO =
+  /(locator|location[\s_-]?map|_map\b|\bmap\b|map_of|\bmaps\b|karte|relief|topograph|diagram|\bchart\b|flag|logo|coat[\s_]of[\s_]arms|emblem|\bseal\b|\.svg|\.gif|\.png|\.tif|\.tiff)/i;
 
 async function wikiPagePhoto(wiki: string, title: string) {
   const u = new URL(`https://${wiki}.wikipedia.org/w/api.php`);
@@ -106,9 +110,28 @@ function commonsFilePage(file: string) {
   return `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replace(/\s+/g, "_"))}`;
 }
 
-/** 위키백과 문서 대표 이미지 → 없으면 위키데이터 P18 사진 */
-async function photoFor(title: string, lang: string): Promise<{ img: string; page: string } | null> {
-  const key = `${lang}:${norm(title)}`;
+/** 한국어 문서 제목 → 영어 위키백과 제목 (커먼즈 사진 검색어로 쓴다) */
+async function englishTitle(title: string): Promise<string> {
+  try {
+    const u = new URL("https://ko.wikipedia.org/w/api.php");
+    u.searchParams.set("action", "query");
+    u.searchParams.set("titles", title);
+    u.searchParams.set("prop", "langlinks");
+    u.searchParams.set("lllang", "en");
+    u.searchParams.set("redirects", "1");
+    u.searchParams.set("format", "json");
+    u.searchParams.set("formatversion", "2");
+    const d = await getJson(u.toString(), 2500);
+    const p = (d?.query?.pages ?? [])[0] as { langlinks?: { title?: string }[] } | undefined;
+    return p?.langlinks?.[0]?.title ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** 위키백과 문서 대표 이미지 → 없거나 부적합하면 위키데이터 P18 → 커먼즈 사진 검색 */
+async function photoFor(title: string, lang: string, searchName?: string): Promise<{ img: string; page: string } | null> {
+  const key = `${lang}:${norm(title)}:${norm(searchName ?? "")}`;
   if (PHOTO_CACHE.has(key)) return PHOTO_CACHE.get(key) ?? null;
   const wikis = [...new Set([lang, "ko", "en"])];
   let out: { img: string; page: string } | null = null;
@@ -135,9 +158,61 @@ async function photoFor(title: string, lang: string): Promise<{ img: string; pag
       /* 사진을 못 받아도 검색은 계속 */
     }
   }
+  /* 문서에 쓸 만한 사진이 없으면 커먼즈에서 도시 풍경 사진을 찾는다 (한국어·영어 이름 모두) */
+  if (!out && searchName) {
+    /* OSM 이름의 괄호·별칭(코타키나발루（야비）)은 사진 검색어에서 뺀다 */
+    const cleanName = searchName.replace(/[（(].*?[）)]/g, "").replace(/\s+/g, " ").trim();
+    const en = await englishTitle(cleanName);
+    const base = en || cleanName;
+    const queries = [`${base} skyline`, `${base} panorama`, base];
+    for (const q of queries) {
+      try {
+        const ph = await commonsSearchPhoto(q);
+        if (ph) {
+          out = ph;
+          break;
+        }
+      } catch {
+        /* 다음 후보로 */
+      }
+    }
+  }
   if (PHOTO_CACHE.size > 400) PHOTO_CACHE.clear();
   PHOTO_CACHE.set(key, out);
   return out;
+}
+
+/** 커먼즈 파일 검색 — 지도·깃발을 건너뛰고 가로 사진만 고른다 */
+async function commonsSearchPhoto(q: string): Promise<{ img: string; page: string } | null> {
+  const u = new URL("https://commons.wikimedia.org/w/api.php");
+  u.searchParams.set("action", "query");
+  u.searchParams.set("generator", "search");
+  u.searchParams.set("gsrsearch", q);
+  u.searchParams.set("gsrnamespace", "6");
+  u.searchParams.set("gsrlimit", "6");
+  u.searchParams.set("prop", "imageinfo");
+  u.searchParams.set("iiprop", "url|size");
+  u.searchParams.set("iiurlwidth", "1000");
+  u.searchParams.set("format", "json");
+  u.searchParams.set("formatversion", "2");
+  const d = await getJson(u.toString(), 3500);
+  const pages = Array.isArray(d?.query?.pages) ? d.query.pages : [];
+  for (const p of pages as {
+    title?: string;
+    imageinfo?: { thumburl?: string; url?: string; width?: number; height?: number }[];
+  }[]) {
+    const title = p.title ?? "";
+    const ii = p.imageinfo?.[0];
+    const src = ii?.thumburl || ii?.url || "";
+    if (!title || !src) continue;
+    if (BAD_PHOTO.test(title) || BAD_PHOTO.test(src)) continue;
+    const w = ii?.width ?? 0;
+    const h = ii?.height ?? 0;
+    if (w && w < 640) continue;
+    if (w && h && h > w * 1.15) continue;
+    return { img: src, page: commonsFilePage(title.replace(/^File:/, "")) };
+  }
+  return null;
 }
 
 const TYPE_SCORE: Record<string, number> = {
@@ -275,6 +350,46 @@ function cleanTitle(title: string): string {
   return stripped.length >= 2 ? stripped : t;
 }
 
+/* ---- 위키데이터 분류(P31)로 "여행지인지" 판별 ---- */
+const CLASS_LABELS = new Map<string, string>();
+/** 사람·시대·사건·단체 같은 비(非)여행 문서 */
+const NONPLACE_WORDS =
+  /(former|과거에|period|era\b|dynasty|왕조|시대|event|사건|\bwar\b|전쟁|battle|전투|election|선거|occupation|식민|colony|century|세기|\bperson\b|인물|company|기업|organization|단체|film|영화|novel|소설|album|음반|\bsong\b|노래|political party|정당|empire|제국|kingdom|왕국|monarchy|왕정|treaty|조약|massacre|학살|incident|\bmovement\b|운동|policy|정책|ideology|이념|religion|종교|language|언어|species)/i;
+/** 도시·행정구역·섬·자연·관광지 */
+const PLACE_WORDS =
+  /(city|town|village|settlement|island|\bisle\b|country|sovereign state|\bstate\b|province|county|municipality|district|region|borough|capital|metropolis|commune|parish|suburb|neighbo(u)?rhood|resort|attraction|tourist|landmark|mountain|lake|river|beach|park|valley|peninsula|\bcape\b|reef|glacier|archipelago|atoll|oasis|desert|waterfall|volcano|heritage|ruins|archaeological|monument|도시|마을|주거지|섬|국가|행정 구역|지역|관광|유적|호수|해변|공원|계곡|반도|폭포|화산|군도|사막|오아시스|동네|읍|면)/i;
+
+async function loadClassLabels(ids: string[]): Promise<void> {
+  const need = [...new Set(ids)].filter((id) => id && !CLASS_LABELS.has(id));
+  if (!need.length) return;
+  try {
+    const u = new URL("https://www.wikidata.org/w/api.php");
+    u.searchParams.set("action", "wbgetentities");
+    u.searchParams.set("ids", need.slice(0, 50).join("|"));
+    u.searchParams.set("props", "labels");
+    u.searchParams.set("languages", "ko|en");
+    u.searchParams.set("format", "json");
+    const d = await getJson(u.toString(), 3500);
+    const ents = (d?.entities ?? {}) as Record<string, { labels?: Record<string, { value?: string }> }>;
+    for (const id of need) {
+      const e = ents[id];
+      CLASS_LABELS.set(id, `${e?.labels?.ko?.value ?? ""} ${e?.labels?.en?.value ?? ""}`.trim());
+    }
+  } catch {
+    /* 분류를 몰라도 검색은 계속 */
+  }
+}
+
+/** 분류 라벨과 문서 제목으로 여행지(지명·도시·관광지)인지 판단 */
+function isTravelPlace(title: string, p31: string[]): boolean {
+  const labels = p31.map((id) => CLASS_LABELS.get(id) ?? "").join(" ").trim();
+  const titleLooksPlace = typeFromTitle(title) !== "place";
+  if (!labels) return titleLooksPlace;
+  if (NONPLACE_WORDS.test(labels)) return false;
+  if (PLACE_WORDS.test(labels)) return true;
+  return titleLooksPlace;
+}
+
 async function wikiPlaces(q: string): Promise<Cand[]> {
   const u = new URL("https://ko.wikipedia.org/w/api.php");
   u.searchParams.set("action", "query");
@@ -287,39 +402,63 @@ async function wikiPlaces(q: string): Promise<Cand[]> {
   const d = await getJson(u.toString());
   const pages: { title: string; coordinates?: { lat: number; lon: number }[]; pageprops?: { wikibase_item?: string } }[] =
     Array.isArray(d?.query?.pages) ? d.query.pages : [];
-  const out: Cand[] = [];
-  const pending: { title: string; qid: string }[] = [];
-  for (const p of pages) {
-    const c = p.coordinates?.[0];
-    if (c && Number.isFinite(c.lat)) out.push({ ...wikiPlace(p.title, c.lat, c.lon), })
-    else if (p.pageprops?.wikibase_item) pending.push({ title: p.title, qid: p.pageprops.wikibase_item });
-  }
-  if (!pending.length) return out;
+  if (!pages.length) return [];
+
+  const qids = pages.map((p) => p.pageprops?.wikibase_item ?? "").filter(Boolean);
   let ents: Awaited<ReturnType<typeof wbEntities>> = {};
-  try {
-    ents = await wbEntities(pending.map((x) => x.qid), false);
-  } catch {
-    return out;
-  }
-  const countryQids = new Set<string>();
-  const rows: { title: string; qid: string; lat: number; lon: number; cq: string }[] = [];
-  for (const it of pending) {
-    const e = ents[it.qid];
-    const c = claimValue(e, "P625") as { latitude?: number; longitude?: number } | undefined;
-    const cq = (claimValue(e, "P17") as { id?: string } | undefined)?.id ?? "";
-    if (c && Number.isFinite(c.latitude) && Number.isFinite(c.longitude)) {
-      rows.push({ title: it.title, qid: it.qid, lat: c.latitude!, lon: c.longitude!, cq });
-      if (cq) countryQids.add(cq);
+  if (qids.length) {
+    try {
+      ents = await wbEntities(qids.slice(0, 20), false);
+    } catch {
+      ents = {};
     }
   }
+
+  const rows: { title: string; qid: string; lat: number; lon: number; cq: string; p31: string[] }[] = [];
+  for (const p of pages) {
+    const qid = p.pageprops?.wikibase_item ?? "";
+    const e = qid ? ents[qid] : undefined;
+    const coord = p.coordinates?.[0];
+    const claim = claimValue(e ?? {}, "P625") as { latitude?: number; longitude?: number } | undefined;
+    const lat = coord?.lat ?? claim?.latitude;
+    const lon = coord?.lon ?? claim?.longitude;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const p31 = (e?.claims?.P31 ?? [])
+      .map((c) => (c.mainsnak?.datavalue?.value as { id?: string } | undefined)?.id)
+      .filter((v): v is string => !!v);
+    rows.push({
+      title: p.title,
+      qid,
+      lat: lat as number,
+      lon: lon as number,
+      cq: (claimValue(e ?? {}, "P17") as { id?: string } | undefined)?.id ?? "",
+      p31,
+    });
+  }
+
+  /* 사람·시대·사건 문서가 여행지로 열리지 않게 분류 라벨을 확인하고 거른다 */
+  await loadClassLabels(rows.flatMap((r) => r.p31));
+  const kept = rows.filter((r) => isTravelPlace(r.title, r.p31));
+  if (!kept.length) return [];
+
+  const countryQids = [...new Set(kept.map((r) => r.cq).filter(Boolean))];
   const countries = new Map<string, { cc: string; label: string }>();
-  await Promise.all([...countryQids].slice(0, 4).map(async (cq) => {
-    const info = await countryInfo(cq);
-    if (info) countries.set(cq, info);
-  }));
-  for (const r of rows) {
+  await Promise.all(
+    countryQids.slice(0, 6).map(async (cq) => {
+      const info = await countryInfo(cq);
+      if (info) countries.set(cq, info);
+    })
+  );
+
+  const out: Cand[] = [];
+  for (const r of kept) {
     const info = countries.get(r.cq);
-    out.push({ ...wikiPlace(r.title, r.lat, r.lon), id: `wiki:${r.qid}`, cc: info?.cc, country: info?.label });
+    out.push({
+      ...wikiPlace(r.title, r.lat, r.lon),
+      id: r.qid ? `wiki:${r.qid}` : `wiki:${r.title}`,
+      cc: info?.cc,
+      country: info?.label,
+    });
   }
   return out;
 }
@@ -346,7 +485,16 @@ function merge(all: Cand[], q: string): Place[] {
     if (!c.name) continue;
     const dup = seen.find((s) => norm(s.name) === norm(c.name) && Math.abs((s.lat ?? 0) - (c.lat ?? 0)) < 0.6 && Math.abs((s.lon ?? 0) - (c.lon ?? 0)) < 0.6);
     if (dup) {
-      if (c.score > dup.score) Object.assign(dup, c);
+      if (c.score > dup.score) {
+        const keepCc = dup.cc;
+        const keepCountry = dup.country;
+        Object.assign(dup, c);
+        if (!dup.cc && keepCc) dup.cc = keepCc;
+        if (!dup.country && keepCountry) dup.country = keepCountry;
+      } else {
+        if (!dup.cc && c.cc) dup.cc = c.cc;
+        if (!dup.country && c.country) dup.country = c.country;
+      }
       continue;
     }
     seen.push(c);
@@ -453,7 +601,7 @@ export async function GET(req: NextRequest) {
 
   /* 대표 사진: 앞쪽 3곳 — 힌트 도시는 지정 사진, 나머지는 위키백과 대표 이미지 */
   await Promise.all(
-    items.slice(0, 3).map(async (it) => {
+    items.slice(0, 3).map(async (it, idx) => {
       if (hint && it.id === hintId && hint.photo) {
         it.img = commonsThumb(hint.photo);
         it.imgPage = commonsFilePage(hint.photo);
@@ -465,7 +613,8 @@ export async function GET(req: NextRequest) {
           : it.src === "wiki" && it.id.startsWith("wiki:") && !/^wiki:Q\d+$/.test(it.id)
             ? it.id.slice(5)
             : it.name;
-      const ph = await photoFor(title, lang);
+      /* 사진 보강(커먼즈 검색)은 첫 후보만 — 응답 시간을 지키기 위해 */
+      const ph = await photoFor(title, lang, idx === 0 ? it.name : undefined);
       if (ph) {
         it.img = ph.img;
         it.imgPage = ph.page;
