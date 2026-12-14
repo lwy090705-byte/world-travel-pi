@@ -39,8 +39,20 @@ declare global {
   }
 }
 
-/** SDK는 Pi Browser에서만 주입된다 (일반 브라우저에서는 undefined) */
+/**
+ * Pi Browser 안인지 판별한다.
+ * SDK 스크립트(pi-sdk.js)는 일반 브라우저에서도 window.Pi 를 만들기 때문에,
+ * SDK 존재만으로는 Pi Browser 와 구분할 수 없다 — Pi Browser 의 UA 로 판별한다.
+ * (Pi Browser UA 에는 "PiBrowser" 가 들어 간다)
+ */
 export function inPiBrowser(): boolean {
+  if (typeof window === "undefined") return false;
+  const ua = window.navigator?.userAgent ?? "";
+  return /PiBrowser|Pi\sBrowser/i.test(ua);
+}
+
+/** SDK 객체가 실제로 준비됐는지 (일반 브라우저에서도 로드되면 true) */
+export function hasPiSdk(): boolean {
   return typeof window !== "undefined" && !!window.Pi;
 }
 
@@ -77,13 +89,20 @@ export function initPiWhenReady(timeoutMs = 5000): void {
 export function usePiReady(pollMs = 5000): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (inPiBrowser()) {
+    /* Pi Browser 가 아니면 항상 false — 체험용 안내를 보여 준다 */
+    if (!inPiBrowser()) {
+      setReady(false);
+      return;
+    }
+    if (window.Pi?.init) {
+      initPi();
       setReady(true);
       return;
     }
     const started = Date.now();
     const timer = window.setInterval(() => {
       if (window.Pi) {
+        initPi();
         setReady(true);
         window.clearInterval(timer);
       } else if (Date.now() - started > pollMs) {
@@ -104,7 +123,7 @@ export type PiAuthResult =
  * 화면은 체험용 닉네임으로 대신한다.
  */
 export async function authenticatePi(): Promise<PiAuthResult> {
-  if (!inPiBrowser() || !window.Pi) return { ok: false, reason: "no_pi" };
+  if (!window.Pi) return { ok: false, reason: "no_pi" };
   initPi();
   try {
     const res = await window.Pi.authenticate(["username", "payments"], resolveIncompletePayment);
@@ -144,7 +163,7 @@ export type PiResult =
  * 화면은 이 결과로만 잠금을 열어야 한다 (가짜 해제 방지).
  */
 export async function unlockWithPi(key: string, memo: string): Promise<PiResult> {
-  if (!inPiBrowser() || !window.Pi) return { ok: false, reason: "no_pi" };
+  if (!window.Pi) return { ok: false, reason: "no_pi" };
   initPi();
 
   try {

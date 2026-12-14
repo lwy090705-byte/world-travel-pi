@@ -280,7 +280,8 @@ export function HomeTab({ ctx }: { ctx: AppCtx }) {
 
       <p className="datanote">
         {t("footer.note")}{" "}
-        <a href="/credits">Credits</a>
+        <a href="/credits">Credits</a> · <a href="/privacy">{t("my.privacy")}</a> ·{" "}
+        <a href="/terms">{t("my.terms")}</a>
       </p>
     </div>
   );

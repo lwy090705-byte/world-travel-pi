@@ -8,7 +8,7 @@ import { prepWhyKey } from "@/lib/data/prep";
 import { LANG_META, LANGS, type Lang } from "@/lib/i18n";
 import { pickBi, pickL } from "@/lib/format";
 import { ORIGINS } from "@/lib/links";
-import { authenticatePi, unlockWithPi, usePiReady } from "@/lib/pi";
+import { authenticatePi, inPiBrowser, unlockWithPi, usePiReady } from "@/lib/pi";
 import type { AppCtx, OriginPoint } from "./context";
 
 /* ------------------------------------------------------------------ LANG */
@@ -414,7 +414,9 @@ export function LoginSheet({ ctx, open, onClose }: { ctx: AppCtx; open: boolean;
             </button>
           ) : (
             <>
-              <div className="pi-status warn">{t("pi.previewOnly")}</div>
+              {inPiBrowser() ? <div className="pi-status warn">{t("pi.needPi")}</div> : (
+                <div className="pi-status warn">{t("pi.previewOnly")}</div>
+              )}
               <p className="loginnote">{t("pi.loginDemo")}</p>
               <label className="nickfield">
                 <span>{t("pi.nick")}</span>
