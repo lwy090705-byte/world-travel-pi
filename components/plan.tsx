@@ -17,6 +17,8 @@ import type { AppCtx } from "./context";
 interface PlanData {
   flag: string | null;
   countryText: string;
+  /** 준비물 안내 문장에 쓸 나라 이름 (국내는 '대한민국', 화면 표시는 '국내 검색') */
+  prepCountry?: string;
   name: string;
   prep: PrepItemKey[];
   checkKey: string;
@@ -29,7 +31,7 @@ interface PlanData {
 
 function PlanScreen({ ctx, data }: { ctx: AppCtx; data: PlanData }) {
   const { t, checks, toggleCheck, resetChecks, piUnlocked, openSheet, points, pointsCost, spendPoints } = ctx;
-  const { flag, countryText, name, prep, checkKey, plan, budget, pass, app, note } = data;
+  const { flag, countryText, prepCountry, name, prep, checkKey, plan, budget, pass, app, note } = data;
   const done = prep.filter((i) => checks[`${checkKey}:${i}`]).length;
   const total = prep.length;
   const pct = total ? (done / total) * 100 : 0;
@@ -57,7 +59,7 @@ function PlanScreen({ ctx, data }: { ctx: AppCtx; data: PlanData }) {
             <div className="ti">
               {flag ? <Flag code={flag} /> : <Icon name="globe" size={11} />} {countryText} · {name}
             </div>
-            <div className="ds">{t("prep.sub", { country: countryText })}</div>
+            <div className="ds">{t("prep.sub", { country: prepCountry ?? countryText })}</div>
           </div>
           <Ring done={done} total={total} size={52} />
         </div>
@@ -236,6 +238,7 @@ function PlacePlan({ ctx }: { ctx: AppCtx }) {
     return {
       flag: travel.cc || null,
       countryText,
+      prepCountry: travel.kr ? t("country.kr") : countryText,
       name: place.name,
       prep: prepForCc(travel.cc, PREP_BY_COUNTRY) as PrepItemKey[],
       checkKey: travel.cc || place.cc || "",
